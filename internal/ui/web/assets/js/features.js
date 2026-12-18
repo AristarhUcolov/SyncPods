@@ -32,6 +32,8 @@ const RAW = [
   ['pressSpeed', 'custom', 'no', 'exp', 'exp'],
   ['volSwipe', 'custom', 'no', 'exp', 'exp'],
   ['earDetToggle', 'custom', 'no', 'exp', 'exp'],
+  ['caseSounds', 'custom', 'no', 'exp', 'exp'],
+  ['toneVolume', 'custom', 'no', 'exp', 'exp'],
 
   ['mediaControls', 'media', 'native', 'native', 'native'],
   ['volume', 'media', 'native', 'native', 'native'],
@@ -61,15 +63,16 @@ const RAW = [
 
   ['siri', 'siri', 'no', 'no', 'no'],
   ['assistant', 'siri', 'native', 'native', 'native'],
-  ['announceCalls', 'siri', 'no', 'no', 'planned'],
-  ['announceNotif', 'siri', 'no', 'no', 'planned'],
+  ['announceCalls', 'siri', 'no', 'no', 'exp'],
+  ['announceNotif', 'siri', 'no', 'exp', 'exp'],
 
   ['callsAnswer', 'calls', 'native', 'native', 'native'],
   ['mic', 'calls', 'native', 'native', 'native'],
+  ['micSide', 'calls', 'no', 'exp', 'exp'],
   ['callNoise', 'calls', 'native', 'native', 'native'],
   ['voiceIsolation', 'calls', 'no', 'no', 'no'],
   ['facetime', 'calls', 'no', 'no', 'no'],
-  ['headGestures', 'calls', 'no', 'planned', 'planned'],
+  ['headGestures', 'calls', 'no', 'no', 'exp'],
   ['translate', 'calls', 'no', 'no', 'no'],
 
   ['findMy', 'find', 'no', 'no', 'no'],
@@ -77,7 +80,7 @@ const RAW = [
   ['leftBehind', 'find', 'no', 'no', 'no'],
   ['lastSeen', 'find', 'yes', 'yes', 'yes'],
 
-  ['shareAudio', 'ecosystem', 'no', 'planned', 'no'],
+  ['shareAudio', 'ecosystem', 'no', 'exp', 'no'],
   ['appleDevices', 'ecosystem', 'no', 'no', 'no'],
   ['iphoneSettings', 'ecosystem', 'yes', 'yes', 'yes'],
 

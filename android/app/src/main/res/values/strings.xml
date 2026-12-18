@@ -9,4 +9,7 @@
     <string name="start_failed">SyncPods could not start.</string>
     <string name="permission_nearby">SyncPods needs the “Nearby devices” permission to see your AirPods. Allow it in Settings → Apps → SyncPods → Permissions.</string>
     <string name="permission_location">SyncPods needs the location permission: without it Android doesn\'t let apps scan for Bluetooth devices. SyncPods never uses your location. Allow it in Settings → Apps → SyncPods → Permissions.</string>
+    <string name="widget_name">AirPods Battery</string>
+    <string name="widget_description">The battery of each AirPod and the case.</string>
+    <string name="widget_off">Tap to open SyncPods</string>
 </resources>

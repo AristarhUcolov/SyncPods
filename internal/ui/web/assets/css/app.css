@@ -247,6 +247,9 @@ button { font: inherit; color: inherit; }
 .check:checked { background: var(--accent); border-color: var(--accent); }
 .check:checked::after { content: ""; width: 6px; height: 11px; border: solid #fff; border-width: 0 2.2px 2.2px 0; transform: translateY(-1px) rotate(45deg); }
 .check:disabled { opacity: 0.4; }
+.row.disabled { opacity: 0.55; pointer-events: none; }
+.flash { color: var(--green); font-weight: 600; animation: flash 0.7s ease; }
+@keyframes flash { from { opacity: 0.15; } to { opacity: 1; } }
 
 .seg { display: inline-flex; background: var(--fill); border-radius: 9px; padding: 2px; flex: none; max-width: 100%; }
 .seg button {

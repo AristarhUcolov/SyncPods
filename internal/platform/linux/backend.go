@@ -25,13 +25,16 @@ import (
 //     disconnect.
 //   - L2CAP sockets: the AAP control channel, i.e. noise control,
 //     conversation awareness, rename, exact battery, head tracking...
-//   - MPRIS (media), pactl/wpctl (volume, balance), desktop notifications.
+//   - MPRIS (media), pactl/wpctl (volume, balance, shared audio), desktop
+//     notifications, and reading notifications aloud (spd-say / espeak-ng).
 type Backend struct {
 	log      *slog.Logger
 	session  *sessionBus
 	media    *mpris
 	audio    *audioCtl
 	notifier *notifier
+	announce *announcer
+	share    *sharer
 	scanKick chan struct{}
 
 	// Only used by the Run goroutine.
@@ -40,6 +43,7 @@ type Backend struct {
 	adapterSet  bool
 
 	mu       sync.Mutex
+	events   chan<- platform.Event // while Run runs
 	wantScan bool
 	conn     *dbus.Conn                 // system bus, while Run is connected
 	paths    map[string]dbus.ObjectPath // device address -> BlueZ object path
@@ -49,7 +53,7 @@ type Backend struct {
 // New creates the Linux backend. Buses are connected lazily.
 func New(log *slog.Logger) *Backend {
 	s := &sessionBus{}
-	return &Backend{
+	b := &Backend{
 		log:      log,
 		session:  s,
 		media:    &mpris{log: log, bus: s},
@@ -58,6 +62,24 @@ func New(log *slog.Logger) *Backend {
 		scanKick: make(chan struct{}, 1),
 		sent:     map[string]platform.Device{},
 		paths:    map[string]dbus.ObjectPath{},
+	}
+	b.announce = newAnnouncer(log, b.emit)
+	b.share = &sharer{log: log, pactl: b.audio.pactl}
+	return b
+}
+
+// emit sends an event to the engine without blocking.
+func (b *Backend) emit(ev platform.Event) {
+	b.mu.Lock()
+	ch := b.events
+	b.mu.Unlock()
+	if ch == nil {
+		return
+	}
+	select {
+	case ch <- ev:
+	default:
+		b.log.Warn("event dropped")
 	}
 }
 
@@ -73,12 +95,34 @@ func (b *Backend) Caps() platform.Caps {
 		ConnectControl: true,
 		Notifications:  true,
 		Autostart:      true,
+		Announce:       true,
+		AnnounceSetup:  setupIf(!b.announce.available(), "tts"),
+		AudioShare:     b.audio.pactl != "",
 	}
+}
+
+func setupIf(missing bool, what string) string {
+	if missing {
+		return what
+	}
+	return ""
 }
 
 // Run talks to BlueZ until ctx ends, reconnecting to the system bus when
 // the connection is lost.
 func (b *Backend) Run(ctx context.Context, events chan<- platform.Event) error {
+	b.mu.Lock()
+	b.events = events
+	b.mu.Unlock()
+	defer func() {
+		b.announce.watch(false)
+		if err := b.share.stop(); err != nil {
+			b.log.Warn("stopping audio sharing failed", "err", err)
+		}
+		b.mu.Lock()
+		b.events = nil
+		b.mu.Unlock()
+	}()
 	delay := time.Second
 	for {
 		start := time.Now()
@@ -174,6 +218,25 @@ func (b *Backend) Notify(n platform.Notification) error {
 }
 
 func (b *Backend) SystemLanguage() string { return languageFromEnv(os.Getenv) }
+
+// Speak reads an announcement aloud (platform.Speaker).
+func (b *Backend) Speak(text, lang string) error { return b.announce.speak(text, lang) }
+
+// WatchAlerts watches desktop notifications while announcements are on
+// (platform.AlertWatcher).
+func (b *Backend) WatchAlerts(on bool) { b.announce.watch(on) }
+
+// AudioOutputs lists the sound outputs (platform.AudioSharer).
+func (b *Backend) AudioOutputs() ([]platform.AudioOutput, error) { return b.share.outputs() }
+
+// Sharing returns the outputs that play together.
+func (b *Backend) Sharing() []string { return b.share.active() }
+
+// StartSharing plays the system audio on several outputs at once.
+func (b *Backend) StartSharing(ids []string) error { return b.share.start(ids) }
+
+// StopSharing returns to a single output.
+func (b *Backend) StopSharing() error { return b.share.stop() }
 
 // dbusErrorIs reports whether err is the D-Bus error with the given name.
 func dbusErrorIs(err error, name string) bool {

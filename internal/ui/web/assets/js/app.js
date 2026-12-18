@@ -312,6 +312,42 @@ function slider({ key, min, max, step = 1, get, set, enabled, format, left, righ
     right ? h('span', { class: 'lbl', text: right }) : null, out);
 }
 
+// choiceRows: one row per option with a round check, like iPhone lists.
+function choiceRows({ key, options, get, set, enabled }) {
+  const items = options.map((o) => {
+    const input = h('input', { type: 'radio', name: key, class: 'check', 'aria-label': o.label });
+    const pick = async () => {
+      if (input.disabled || input.checked && !isBusy(key) && get(S.state) === o.value) return;
+      items.forEach((it) => { it.input.checked = it.value === o.value; });
+      S.busy.set(key, Date.now() + 2500);
+      const ok = await set(o.value);
+      if (ok === false) { S.busy.delete(key); runUpdaters(); }
+    };
+    input.addEventListener('click', (e) => { e.stopPropagation(); pick(); });
+    return { value: o.value, input, el: row({ title: o.label, sub: o.sub, right: input, onClick: pick }) };
+  });
+  bind((s) => {
+    const off = enabled ? !enabled(s) : false;
+    const cur = get(s);
+    for (const it of items) {
+      it.input.disabled = off;
+      it.el.classList.toggle('disabled', off);
+      if (!isBusy(key)) it.input.checked = it.value === cur;
+    }
+  });
+  return items.map((it) => it.el);
+}
+
+// requestPermission asks Android for a runtime permission (elsewhere it
+// opens the app's settings).
+function requestPermission(kind) {
+  if (window.SyncPodsAndroid?.requestPermission) {
+    window.SyncPodsAndroid.requestPermission(kind);
+    return true;
+  }
+  return open('settings:app');
+}
+
 function sliderRow(title, sl, sub) {
   return h('div', { class: 'row col' }, h('div', { class: 'main' }, h('div', { class: 'title' }, title), sub ? h('div', { class: 'sub', text: sub }) : null), sl);
 }
@@ -528,6 +564,20 @@ function adapterNotice() {
   return holder;
 }
 
+// While a call rings and SyncPods listens for head gestures.
+function callNotice() {
+  const holder = h('div');
+  bind((s) => {
+    const g = s.gestures;
+    const key = g && !g.test ? 'ring|' + (g.call || '') : '';
+    if (holder.dataset.key === key) return;
+    holder.dataset.key = key;
+    holder.replaceChildren(...(key ? [h('section', { class: 'group' }, h('div', { class: 'card' },
+      notice('blue', 'head', t('gest.ringing', { name: g.call || t('announce.unknownCaller') }))))] : []));
+  });
+  return holder;
+}
+
 function noDevice() {
   return h('section', { class: 'card empty' },
     h('div', { class: 'hero-art', html: art.device('airpods-pro') }),
@@ -539,7 +589,8 @@ function noDevice() {
 }
 
 function demoGroup() {
-  const actions = ['remove-left', 'insert-left', 'remove-both', 'insert-both', 'case-both', 'low-battery', 'charge', 'conversation', 'toggle-playback'];
+  const actions = ['remove-left', 'insert-left', 'remove-both', 'insert-both', 'case-both', 'low-battery', 'charge', 'conversation', 'toggle-playback',
+    'incoming-message', 'incoming-call', 'end-call', 'nod', 'shake'];
   const wrap = h('div', { class: 'demo-actions' },
     ...actions.map((a) => btn(t('demo.' + a), () => cmd('demo', { action: a }), 'gray small')),
     btn(t('demo.popup'), () => cmd('testPopup'), 'gray small'));
@@ -565,6 +616,7 @@ function pageOverview(p) {
   const d = s.device;
   const c = d.model.caps;
   p.append(hero());
+  p.append(callNotice());
   p.append(aapNotice());
   if (c.anc || c.transparency) p.append(group(t('noise.title'), [noiseSelector()], t('noise.holdHint')));
 
@@ -680,15 +732,38 @@ function pageControls(p) {
   }
   p.append(group(t('press.title'), pressHelp(s.device.model), t('press.foot')));
 
-  if (s.caps.aap && c.pressControls && s.settings.experimental) {
-    const opts = (k) => [0, 1, 2].map((v) => ({ value: v, label: t(k + '.' + v) }));
-    p.append(group(t('press.access'), [
-      sliderRowSeg(t('press.speed'), segmented({ key: 'pressSpeed', full: true, options: opts('press.speed'), get: (s) => s.device.controls.pressSpeed ?? 0, set: (v) => cmd('setControl', { control: 'pressSpeed', value: v }), enabled: aapReady })),
-      sliderRowSeg(t('press.holdDur'), segmented({ key: 'holdDuration', full: true, options: opts('press.holdDur'), get: (s) => s.device.controls.holdDuration ?? 0, set: (v) => cmd('setControl', { control: 'holdDuration', value: v }), enabled: aapReady })),
-    ], t('press.access.foot'), { badge: 'exp' }));
+  // Settings stored in the AirPods (less tested: experimental).
+  const exp = s.caps.aap && s.settings.experimental;
+  const levelSeg = (control, k) => segmented({
+    key: control, full: true, options: [0, 1, 2].map((v) => ({ value: v, label: t(k + '.' + v) })),
+    get: (s) => s.device.controls[control] ?? 0, set: (v) => cmd('setControl', { control, value: v }), enabled: aapReady,
+  });
+  const acc = [];
+  if (exp && c.pressControls) {
+    acc.push(sliderRowSeg(t('press.speed'), levelSeg('pressSpeed', 'press.speed')));
+    acc.push(sliderRowSeg(t('press.holdDur'), levelSeg('holdDuration', 'press.holdDur')));
   }
+  if (exp && c.volumeSwipe) acc.push(sliderRowSeg(t('press.swipeDur'), levelSeg('swipeDuration', 'press.swipeDur')));
+  if (exp && (c.pressControls || c.digitalCrown)) {
+    acc.push(sliderRow(t('press.toneVolume'), slider({
+      key: 'toneVolume', min: 0, max: 100, step: 5,
+      get: (s) => s.device.controls.toneVolume, set: (v) => cmd('setControl', { control: 'toneVolume', value: v }),
+      enabled: aapReady, format: (v) => v + '%',
+    }), t('press.toneVolume.sub')));
+  }
+  if (acc.length) p.append(group(t('press.access'), acc, t('press.access.foot'), { badge: 'exp' }));
   if (s.caps.aap && c.volumeSwipe) {
     p.append(group(t('swipe.title'), [controlToggle('volumeSwipe', t('swipe.toggle'), t('swipe.sub'))]));
+  }
+  if (exp && c.case && !c.singleBattery) {
+    p.append(group(t('mic.title'), choiceRows({
+      key: 'micMode', options: [0, 2, 1].map((v) => ({ value: v, label: t('mic.' + v) })),
+      get: (s) => s.device.controls.micMode ?? 0, set: (v) => cmd('setControl', { control: 'micMode', value: v }), enabled: aapReady,
+    }), t('mic.foot'), { badge: 'exp' }));
+  }
+  if (exp && c.headTracking && s.caps.callControl) p.append(gesturesGroup(s));
+  if (exp && c.caseSpeaker) {
+    p.append(group(t('case.title'), [controlToggle('caseSounds', t('case.sounds'), t('case.sounds.sub'))], null, { badge: 'exp' }));
   }
   if (s.caps.media) {
     const remote = h('div', { class: 'row-actions', style: 'justify-content:center;padding:12px' },
@@ -696,6 +771,53 @@ function pageControls(p) {
       btn('', () => cmd('media', { action: 'playpause' }), '', 'playpause'),
       btn('', () => cmd('media', { action: 'next' }), 'gray', 'next'));
     p.append(group(t('remote.title'), [remote], t('remote.foot')));
+  }
+}
+
+// Head gestures: answer calls with a nod, decline with a shake.
+function gesturesGroup(s) {
+  const rows = [];
+  if (s.caps.callSetup === 'notification-access') {
+    // Ringing calls are seen through their notifications.
+    rows.push(notice('orange', 'warning', t('announce.access.t'), t('gest.access.d'), [btn(t('common.openSettings'), () => open('settings:notification-access'), 'small')]));
+  } else if (s.caps.callSetup) {
+    rows.push(notice('orange', 'warning', t('gest.perm.t'), t('gest.perm.d'), [btn(t('common.allow'), () => requestPermission('calls'), 'small')]));
+  }
+  rows.push(settingToggle('headGestures', t('gest.toggle'), t('gest.toggle.sub'), { icon: 'head', iconColor: '#30b0c7', enabled: (s) => !s.caps.callSetup }));
+  const status = h('span');
+  const tryBtn = btn(t('common.start'), () => cmd('gestureTest', { on: !S.state.gestures?.test }), 'small');
+  bind((s) => {
+    const on = !!s.gestures?.test;
+    tryBtn.lastChild.textContent = on ? t('common.stop') : t('common.start');
+    tryBtn.classList.toggle('gray', on);
+    tryBtn.toggleAttribute('disabled', !aapReady(s) || !!(s.gestures && !s.gestures.test));
+    const recent = S.lastGesture && Date.now() - S.lastGesture.at < 4000;
+    if (!recent) {
+      status.textContent = on ? t('gest.listening') : t('gest.try.sub');
+      status.classList.remove('flash');
+    }
+  });
+  S.gestureStatus = status;
+  rows.push(row({ title: t('gest.try'), sub: status, right: tryBtn }));
+  return group(t('gest.title'), rows, t('gest.foot'), { badge: 'exp' });
+}
+
+function onGesture(m) {
+  const label = t(m.gesture === 'nod' ? 'gest.nod' : 'gest.shake');
+  if (!m.test) {
+    toast(t('gest.title'), t(m.gesture === 'nod' ? 'gest.answered' : 'gest.declined'));
+    return;
+  }
+  S.lastGesture = { at: Date.now(), gesture: m.gesture };
+  const st = S.gestureStatus;
+  if (st?.isConnected) {
+    st.textContent = '✓ ' + label;
+    st.classList.remove('flash');
+    void st.offsetWidth;
+    st.classList.add('flash');
+    setTimeout(runUpdaters, 4100);
+  } else {
+    toast(t('gest.title'), label);
   }
 }
 
@@ -725,6 +847,7 @@ function pageAudio(p) {
   const qKey = 'quality.' + (['windows', 'linux', 'android'].includes(s.platform) ? s.platform : 'generic');
   p.append(group(t('quality.title'), [notice('blue', 'wave', t('quality.aac'), t(qKey))], t('quality.foot')));
   const d = s.device;
+  if (s.caps.audioShare) p.append(shareGroup());
   if (d && s.caps.aap && d.model.caps.personalizedVolume) {
     p.append(group(t('pv.title'), [controlToggle('personalizedVolume', t('pv.title'), t('pv.sub'))], t('pv.foot')));
   }
@@ -776,20 +899,70 @@ function pageAudio(p) {
   ]));
 }
 
+// Share Audio: the same sound on the AirPods and a second output.
+function shareGroup() {
+  const card = h('div');
+  bind((s) => {
+    const sh = s.share;
+    const sig = JSON.stringify([s.language, !!s.device?.connected, sh]);
+    if (card.dataset.sig === sig) return;
+    card.dataset.sig = sig;
+    const rows = [];
+    if (!s.device?.connected) {
+      rows.push(row({ title: t('share.connect') }));
+    } else if (!sh) {
+      rows.push(row({ title: t('share.searching') }));
+    } else if (!sh.airpods) {
+      rows.push(row({ title: t('share.noPods'), right: btn(t('access.sound'), () => open('settings:sound'), 'gray small') }));
+    } else if (sh.active?.length) {
+      const names = sh.active.filter((id) => id !== sh.airpods).map((id) => sh.outputs.find((o) => o.id === id)?.name || id);
+      rows.push(row({ icon: 'wave', iconColor: '#ff2d55', title: t('share.active', { name: names.join(', ') }), right: btn(t('share.stop'), () => cmd('stopSharing'), 'gray small') }));
+    } else {
+      const others = sh.outputs.filter((o) => o.id !== sh.airpods);
+      for (const o of others) {
+        rows.push(row({
+          icon: o.bluetooth ? 'bluetooth' : 'sound', iconColor: o.bluetooth ? 'var(--accent)' : '#8e8e93',
+          title: o.name, sub: o.bluetooth ? t('share.bt') : t('share.output'),
+          right: btn(t('share.start'), () => cmd('shareAudio', { with: o.id }), 'small'),
+        }));
+      }
+      if (!others.length) rows.push(row({ title: t('share.none'), sub: t('share.none.d'), right: btn(t('common.openBluetooth'), () => open('settings:bluetooth'), 'gray small') }));
+    }
+    card.replaceChildren(...rows);
+  });
+  return group(t('share.title'), [card], t('share.foot'), { badge: 'exp' });
+}
+
 function headView() {
   const head = h('div', { class: 'head3d' }, h('div', { class: 'skull' }), h('div', { class: 'eye l' }), h('div', { class: 'eye r' }),
     h('div', { class: 'nose' }), h('div', { class: 'pod l' }), h('div', { class: 'pod r' }));
   const vals = h('div', { class: 'head-values' });
   S.headView = { head, vals };
-  return group(t('head.live'), [h('div', { class: 'head-stage' }, head), vals], t('head.foot'), { badge: 'exp' });
+  S.headCal = null;
+  const recenter = btn(t('head.recenter'), () => { S.headCal = null; }, 'gray small');
+  return group(t('head.live'), [h('div', { class: 'head-stage' }, head), vals,
+    h('div', { class: 'row-actions', style: 'justify-content:center;padding:0 0 14px' }, recenter)], t('head.foot'), { badge: 'exp' });
 }
 
+// updateHead decodes orientation the way community tools do: the first
+// samples give the neutral position; then pitch is the mean of o2 and o3 and
+// yaw half their difference (32000 = 180°).
 function updateHead(sample) {
   const v = S.headView;
   if (!v || !v.head.isConnected) return;
-  const [yaw, pitch, roll] = sample.orientation.map((x) => (x / 32767) * 180);
-  v.head.style.transform = `rotateY(${yaw.toFixed(1)}deg) rotateX(${(-pitch).toFixed(1)}deg) rotateZ(${roll.toFixed(1)}deg)`;
-  v.vals.textContent = `o1 ${sample.orientation[0]}   o2 ${sample.orientation[1]}   o3 ${sample.orientation[2]}   h ${sample.horizontalAccel}   v ${sample.verticalAccel}`;
+  const [, o2, o3] = sample.orientation;
+  let c = S.headCal;
+  if (!c || c.n < 10) {
+    c = S.headCal = c || { n: 0, o2: 0, o3: 0 };
+    c.o2 += o2; c.o3 += o3; c.n++;
+    if (c.n < 10) return;
+    c.o2 /= 10; c.o3 /= 10;
+  }
+  const n2 = o2 - c.o2, n3 = o3 - c.o3;
+  const pitch = ((n2 + n3) / 2 / 32000) * 180;
+  const yaw = ((n2 - n3) / 2 / 32000) * 180;
+  v.head.style.transform = `rotateY(${yaw.toFixed(1)}deg) rotateX(${(-pitch).toFixed(1)}deg)`;
+  v.vals.textContent = `${t('head.yaw')} ${Math.round(yaw)}°   ${t('head.pitch')} ${Math.round(pitch)}°   h ${sample.horizontalAccel}   v ${sample.verticalAccel}`;
 }
 
 function pageBattery(p) {
@@ -1006,6 +1179,20 @@ function pageSettings(p) {
     row({ title: t('battery.test'), right: btn(t('common.test'), () => cmd('testNotification'), 'gray small') }),
   ]));
 
+  // Announce: read messages and callers aloud while the AirPods are worn.
+  if (s.caps.announce) {
+    const rows = [];
+    if (s.caps.announceSetup === 'notification-access') {
+      rows.push(notice('orange', 'warning', t('announce.access.t'), t('announce.access.d'), [btn(t('common.openSettings'), () => open('settings:notification-access'), 'small')]));
+    } else if (s.caps.announceSetup === 'tts') {
+      rows.push(notice('orange', 'warning', t('announce.tts.t'), t('announce.tts.d')));
+    }
+    rows.push(settingToggle('announceMessages', t('announce.messages'), t('announce.messages.sub'), { icon: 'sound', iconColor: '#ff2d55' }));
+    if (s.caps.announceCalls) rows.push(settingToggle('announceCalls', t('announce.calls'), t('announce.calls.sub'), { icon: 'head', iconColor: 'var(--green)' }));
+    rows.push(row({ title: t('announce.example'), right: btn(t('common.test'), () => cmd('testAnnounce'), 'gray small') }));
+    p.append(group(t('announce.title'), rows, t('announce.foot'), { badge: 'new' }));
+  }
+
   const adv = [settingToggle('experimental', t('settings.experimental'), t('settings.experimental.sub'))];
   if (s.settings.experimental && s.caps.aap) {
     const flags = h('input', { class: 'input', style: 'width:90px;text-align:center', maxlength: 4 });
@@ -1139,7 +1326,7 @@ function route() {
   else if (hash === 'menu' && narrowMq.matches) S.page = 'menu';
   else S.page = 'overview';
   $('#app').classList.toggle('menu', S.page === 'menu');
-  if (prev === 'audio' && S.page !== 'audio' && S.state?.device?.headTracking) cmd('headTracking', { on: false }, { silent: true });
+  if (prev === 'audio' && S.page !== 'audio' && S.state?.device?.headTracking && !S.state.gestures) cmd('headTracking', { on: false }, { silent: true });
   renderNav();
   renderPage(prev !== S.page);
 }
@@ -1158,6 +1345,17 @@ function onState() {
   if (structural) { renderNav(); renderPage(false); } else { runUpdaters(); updateSidebar(); }
 }
 
+// onAnnounce shows what was read aloud; the demo also speaks it with the
+// browser's voice (real systems speak through the AirPods themselves).
+function onAnnounce(m) {
+  toast(t('announce.toast'), m.text);
+  if (S.state?.platform === 'demo' && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+    const u = new SpeechSynthesisUtterance(m.text);
+    u.lang = S.lang === 'ru' ? 'ru-RU' : 'en-US';
+    speechSynthesis.speak(u);
+  }
+}
+
 function setOffline(off) {
   let el = $('#offline');
   if (off && !el) document.body.append(h('div', { id: 'offline', class: 'offline', text: t('err.offline') }));
@@ -1169,6 +1367,8 @@ function connectEvents() {
   es.addEventListener('state', (e) => { S.state = JSON.parse(e.data); setOffline(false); onState(); });
   es.addEventListener('toast', (e) => { const m = JSON.parse(e.data); toast(m.title, m.body); });
   es.addEventListener('head', (e) => updateHead(JSON.parse(e.data)));
+  es.addEventListener('gesture', (e) => onGesture(JSON.parse(e.data)));
+  es.addEventListener('announce', (e) => onAnnounce(JSON.parse(e.data)));
   es.onerror = () => setOffline(true);
 }
 

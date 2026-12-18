@@ -102,12 +102,13 @@ Booleans are `01` = on, `02` = off. Values are padded to four bytes.
 | `0x18` | press-and-hold duration | `00` default, `01` shorter, `02` shortest |
 | `0x1A` | modes that press-and-hold cycles through | bitmask: `01` off, `02` noise cancellation, `04` transparency, `08` adaptive |
 | `0x1B` | noise cancellation with one AirPod | boolean |
-| `0x1F` | chime volume | not used by SyncPods yet |
-| `0x23` | volume swipe interval | not used by SyncPods yet |
+| `0x1F` | tone (chime) volume | 0 – 100 |
+| `0x23` | volume swipe duration | `00` default, `01` longer, `02` longest |
 | `0x25` | volume swipe | boolean |
 | `0x26` | personalized volume | boolean |
 | `0x28` | conversation awareness | boolean |
 | `0x2E` | adaptive audio strength | 0 (less noise) – 100 (more) |
+| `0x31` | charging case sounds | boolean |
 | `0x34` | allow "off" in the listening modes | boolean |
 
 The AirPods report settings with the same packet, also when a setting
@@ -125,6 +126,16 @@ Stop:
 Samples arrive as `0x0017` packets; SyncPods reads three orientation values
 at offsets 43, 45 and 47 and two accelerations at 51 and 53 (signed 16-bit,
 little-endian). This part is experimental.
+
+The head view calibrates on the first samples and turns the second and
+third orientation values into angles: pitch = (o2 + o3) / 2 and yaw =
+(o2 − o3) / 2, where 32000 is 180°.
+
+Head gestures (nod to answer a call, shake to decline) come from the values
+at offsets 51 (side to side) and 53 (up and down). SyncPods smooths them,
+counts swings above ±400 that alternate direction, and needs three of them
+within two seconds, with one direction clearly stronger than the other.
+Values above 6000 are calibration noise and are skipped.
 
 ## 3. What no protocol can give
 

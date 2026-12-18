@@ -15,6 +15,9 @@ object SyncPodsCore {
     @Volatile
     private var monitor: BluetoothMonitor? = null
 
+    @Volatile
+    private var appContext: Context? = null
+
     /** Starts the core once. Returns false when it could not start. */
     @Synchronized
     fun start(context: Context): Boolean {
@@ -25,7 +28,9 @@ object SyncPodsCore {
         return try {
             Mobile.start(AndroidHost(app, m), app.filesDir.absolutePath)
             m.start()
+            appContext = app
             monitor = m
+            reportPermissions()
             true
         } catch (e: Exception) {
             Log.e(TAG, "cannot start the core", e)
@@ -47,5 +52,13 @@ object SyncPodsCore {
     /** Call after runtime permissions changed. */
     fun refresh() {
         monitor?.refresh()
+        reportPermissions()
+    }
+
+    /** Tells the core whether it may read notifications and answer calls. */
+    fun reportPermissions() {
+        val context = appContext ?: return
+        if (monitor == null) return
+        Mobile.onPermissions(Permissions.notificationAccess(context), Calls.supported, Calls.allowed(context))
     }
 }

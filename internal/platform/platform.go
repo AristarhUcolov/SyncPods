@@ -53,9 +53,37 @@ type Adapter struct {
 	Error   string
 }
 
+// Alert kinds.
+const (
+	AlertCall    = "call"
+	AlertMessage = "message"
+)
+
+// Alert is an incoming call or message that SyncPods may read aloud while
+// the AirPods are worn, like Siri's Announce Calls and Announce
+// Notifications.
+type Alert struct {
+	// Key identifies the alert; AlertEnded carries the same key.
+	Key   string
+	Kind  string // AlertCall or AlertMessage
+	App   string // app name, e.g. "Telegram"
+	Title string // caller or sender
+	Body  string // message text; empty for calls
+}
+
+// AlertEnded reports that a call stopped ringing or a notification went away.
+type AlertEnded struct{ Key string }
+
+// CapsChanged asks the engine to read Caps again (a permission was granted
+// or revoked).
+type CapsChanged struct{}
+
 func (Advertisement) platformEvent() {}
 func (Device) platformEvent()        {}
 func (Adapter) platformEvent()       {}
+func (Alert) platformEvent()         {}
+func (AlertEnded) platformEvent()    {}
+func (CapsChanged) platformEvent()   {}
 
 // Caps lists what a backend can do. It is sent to the UI.
 type Caps struct {
@@ -73,6 +101,23 @@ type Caps struct {
 	Notifications  bool   `json:"notifications"`
 	Autostart      bool   `json:"autostart"`
 	Demo           bool   `json:"demo"`
+
+	// Announce: messages can be read aloud (the backend is a Speaker and
+	// reports Alert events).
+	Announce bool `json:"announce"`
+	// AnnounceCalls: incoming calls are reported too (phones).
+	AnnounceCalls bool `json:"announceCalls"`
+	// AnnounceSetup names what the user still has to allow before
+	// announcements work ("notification-access"); empty when ready.
+	AnnounceSetup string `json:"announceSetup,omitempty"`
+	// CallControl: a ringing call can be answered or declined (head
+	// gestures); the backend is a CallController.
+	CallControl bool `json:"callControl"`
+	// CallSetup names what the user still has to allow ("permission").
+	CallSetup string `json:"callSetup,omitempty"`
+	// AudioShare: the system audio can play on two headphones at once; the
+	// backend is an AudioSharer.
+	AudioShare bool `json:"audioShare"`
 }
 
 // MediaCommand is a remote control command for the active media player.
@@ -133,6 +178,44 @@ type Backend interface {
 	OpenURL(url string) error
 	// SystemLanguage returns a BCP 47-ish tag such as "ru-RU" or "en_US".
 	SystemLanguage() string
+}
+
+// Speaker reads announcements aloud through the current audio output.
+type Speaker interface {
+	// Speak says text in the language lang ("en", "ru"). It may return
+	// before the speech ends.
+	Speak(text, lang string) error
+}
+
+// AlertWatcher is implemented by backends that watch for alerts only while
+// announcements are enabled (reading notifications is private).
+type AlertWatcher interface {
+	WatchAlerts(on bool)
+}
+
+// CallController answers or declines the ringing phone call.
+type CallController interface {
+	AnswerCall() error
+	DeclineCall() error
+}
+
+// AudioOutput is an audio output device of the system.
+type AudioOutput struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Bluetooth bool   `json:"bluetooth"`
+	// Address is set for Bluetooth outputs.
+	Address string `json:"address,omitempty"`
+}
+
+// AudioSharer plays the system audio on several outputs at once, like
+// sharing audio with a second pair of AirPods.
+type AudioSharer interface {
+	AudioOutputs() ([]AudioOutput, error)
+	// Sharing returns the IDs of the outputs that play together, or nil.
+	Sharing() []string
+	StartSharing(ids []string) error
+	StopSharing() error
 }
 
 // DemoController is implemented by the demo backend to simulate events.

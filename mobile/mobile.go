@@ -51,7 +51,8 @@ type Host interface {
 	// ShowNotification shows a notification; one with the same tag replaces it.
 	ShowNotification(tag, title, body string)
 	// OpenURL opens "settings:bluetooth", "settings:sound",
-	// "settings:accessibility", "settings:notifications" or an https link.
+	// "settings:accessibility", "settings:notifications",
+	// "settings:notification-access", "settings:app" or an https link.
 	OpenURL(url string) error
 	// ShowApp brings the app to the front, on a page ("" = main page).
 	ShowApp(page string)
@@ -62,6 +63,26 @@ type Host interface {
 	Language() string
 	// Quit stops the service and closes the app.
 	Quit()
+
+	// Speak reads text aloud with the system text-to-speech engine. lang
+	// is a language code such as "ru". It returns at once.
+	Speak(text, lang string)
+	// WatchAlerts starts or stops reporting notifications with OnAlert and
+	// OnAlertEnded (only while a feature needs them).
+	WatchAlerts(on bool)
+	// AnswerCall answers the ringing call; DeclineCall declines it.
+	AnswerCall() error
+	DeclineCall() error
+	// UpdateStatus shows the AirPods' status in the ongoing notification
+	// and the home screen widget. status is a JSON object:
+	//
+	//	{"device": true, "connected": true, "title": "AirPods Pro",
+	//	 "text": "L 80% · R 75% · Case 60%",
+	//	 "parts": [{"label": "Left", "level": 80, "charging": false}, ...]}
+	//
+	// device is false when no AirPods are known (title is then "No
+	// AirPods"); parts is empty while the levels are unknown.
+	UpdateStatus(status string)
 }
 
 // Socket is a connected packet socket (an Android BluetoothSocket). Read
@@ -116,6 +137,7 @@ func Start(host Host, dataDir string) error {
 			log.Error("UI server stopped", "err", err)
 		}
 	}()
+	go reportStatus(ctx, eng, host)
 	go func() {
 		defer close(inst.done)
 		if err := eng.Run(ctx); err != nil {
@@ -220,6 +242,45 @@ func OnAdvertisement(address string, rssi int32, data []byte) {
 	}
 }
 
+// OnAlert reports a notification: kind "call" for an incoming call (title
+// is the caller) or "message" (title is the sender, app the app's name).
+// key identifies the notification; a repeated report with the same key and
+// text is not read aloud again.
+func OnAlert(key, kind, app, title, body string) {
+	if kind != platform.AlertCall && kind != platform.AlertMessage {
+		return
+	}
+	if b := current(); b != nil {
+		b.push(platform.Alert{Key: key, Kind: kind, App: app, Title: title, Body: body})
+	}
+}
+
+// OnAlertEnded reports that a notification was removed, or that a call
+// stopped ringing (answered, declined or missed).
+func OnAlertEnded(key string) {
+	if b := current(); b != nil {
+		b.push(platform.AlertEnded{Key: key})
+	}
+}
+
+// OnPermissions reports what SyncPods may do: read notifications
+// (notification access), and answer or decline calls (callsSupported: the
+// phone has the API, Android 9+; callPermission: the user allowed it).
+func OnPermissions(notificationAccess, callsSupported, callPermission bool) {
+	b := current()
+	if b == nil {
+		return
+	}
+	b.mu.Lock()
+	changed := b.noteAccess != notificationAccess || b.callsSupported != callsSupported ||
+		b.callPermission != callPermission
+	b.noteAccess, b.callsSupported, b.callPermission = notificationAccess, callsSupported, callPermission
+	b.mu.Unlock()
+	if changed {
+		b.push(platform.CapsChanged{})
+	}
+}
+
 // newLogger writes to syncpods.log in dataDir and to stderr (logcat).
 func newLogger(dir string) (*slog.Logger, func()) {
 	path := filepath.Join(dir, "syncpods.log")
@@ -254,6 +315,10 @@ type backend struct {
 
 	mu       sync.Mutex
 	failures map[string]int
+	// Reported by OnPermissions.
+	noteAccess     bool
+	callsSupported bool
+	callPermission bool
 }
 
 func newBackend(host Host, log *slog.Logger) *backend {
@@ -271,7 +336,10 @@ func (b *backend) push(ev platform.Event) {
 func (b *backend) Name() string { return "android" }
 
 func (b *backend) Caps() platform.Caps {
-	return platform.Caps{
+	b.mu.Lock()
+	notes, calls, allowed := b.noteAccess, b.callsSupported, b.callPermission
+	b.mu.Unlock()
+	c := platform.Caps{
 		AAP:           true,
 		AAPNote:       "android",
 		BLE:           true,
@@ -279,7 +347,20 @@ func (b *backend) Caps() platform.Caps {
 		Volume:        true,
 		Notifications: true,
 		Autostart:     true,
+		Announce:      true,
+		AnnounceCalls: true,
+		CallControl:   calls,
 	}
+	if !notes {
+		c.AnnounceSetup = "notification-access"
+	}
+	switch {
+	case !notes:
+		c.CallSetup = "notification-access" // to see that a call is ringing
+	case !allowed:
+		c.CallSetup = "permission"
+	}
+	return c
 }
 
 func (b *backend) Run(ctx context.Context, events chan<- platform.Event) error {
@@ -380,6 +461,13 @@ func (b *backend) Autostart() (bool, error)   { return b.host.Autostart(), nil }
 func (b *backend) SetAutostart(on bool) error { b.host.SetAutostart(on); return nil }
 func (b *backend) OpenURL(url string) error   { return b.host.OpenURL(url) }
 func (b *backend) SystemLanguage() string     { return b.host.Language() }
+
+// platform.Speaker, platform.AlertWatcher and platform.CallController.
+
+func (b *backend) Speak(text, lang string) error { b.host.Speak(text, lang); return nil }
+func (b *backend) WatchAlerts(on bool)           { b.host.WatchAlerts(on) }
+func (b *backend) AnswerCall() error             { return b.host.AnswerCall() }
+func (b *backend) DeclineCall() error            { return b.host.DeclineCall() }
 
 type transport struct{ s Socket }
 

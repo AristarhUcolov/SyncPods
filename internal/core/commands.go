@@ -10,6 +10,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AristarhUcolov/SyncPods/internal/aap"
+	"github.com/AristarhUcolov/SyncPods/internal/i18n"
 	"github.com/AristarhUcolov/SyncPods/internal/models"
 	"github.com/AristarhUcolov/SyncPods/internal/platform"
 )
@@ -57,6 +58,10 @@ var allowedURLs = map[string]bool{
 	"settings:sound":         true,
 	"settings:accessibility": true,
 	"settings:notifications": true,
+	// Android: the notification access page (announcements) and the app's
+	// own settings page (permissions).
+	"settings:notification-access":             true,
+	"settings:app":                             true,
 	"https://github.com/kavishdevar/librepods": true,
 }
 
@@ -82,6 +87,7 @@ var boolControls = map[string]aap.ControlID{
 	"volumeSwipe":           aap.CtlVolumeSwipe,
 	"earDetection":          aap.CtlEarDetection,
 	"allowOff":              aap.CtlAllowOffOption,
+	"caseSounds":            aap.CtlInCaseTone,
 }
 
 var levelControls = map[string]struct {
@@ -91,6 +97,9 @@ var levelControls = map[string]struct {
 	"adaptiveStrength": {aap.CtlAdaptiveStrength, 100},
 	"pressSpeed":       {aap.CtlPressSpeed, 2},
 	"holdDuration":     {aap.CtlPressHoldDuration, 2},
+	"micMode":          {aap.CtlMicMode, 2},
+	"toneVolume":       {aap.CtlChimeVolume, 100},
+	"swipeDuration":    {aap.CtlVolumeSwipeInterval, 2},
 }
 
 // Command executes a UI command.
@@ -195,6 +204,17 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 		if err := decode(args, &a); err != nil {
 			return err
 		}
+		e.mu.Lock()
+		if g := e.gest; g != nil {
+			// A gesture session needs the stream: the user now owns it
+			// (on), or the session stops it when it ends (off).
+			g.started = !a.On
+			if !a.On {
+				e.mu.Unlock()
+				return nil
+			}
+		}
+		e.mu.Unlock()
 		pkt := aap.StopHeadTracking()
 		if a.On {
 			pkt = aap.StartHeadTracking()
@@ -236,7 +256,7 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 		if addr == "" {
 			return cmdErr("invalid", "address required")
 		}
-		if !e.caps.ConnectControl {
+		if !e.capsNow().ConnectControl {
 			return platform.ErrNotSupported
 		}
 		cctx, cancel := context.WithTimeout(ctx, 25*time.Second)
@@ -344,6 +364,96 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 		go e.notify("test", "SyncPods", e.T("notify.test"))
 		return nil
 
+	case "testAnnounce":
+		if _, ok := e.backend.(platform.Speaker); !ok || !e.capsNow().Announce {
+			return platform.ErrNotSupported
+		}
+		lang := e.Lang()
+		e.mu.Lock()
+		e.speakLocked("", i18n.T(lang, "announce.test"), lang)
+		e.mu.Unlock()
+		return nil
+
+	case "gestureTest":
+		var a struct {
+			On bool `json:"on"`
+		}
+		if err := decode(args, &a); err != nil {
+			return err
+		}
+		e.mu.Lock()
+		var err error
+		switch {
+		case !a.On:
+			if e.gest != nil && e.gest.test {
+				e.endGesturesLocked()
+			}
+		case e.gest != nil && !e.gest.test:
+			err = cmdErr("busy", "a call is ringing")
+		default:
+			if err = e.gesturesReadyLocked(); err == nil {
+				e.beginGesturesLocked("", "", true)
+			}
+		}
+		e.mu.Unlock()
+		e.changed()
+		return err
+
+	case "shareAudio":
+		var a struct {
+			With string `json:"with"`
+		}
+		if err := decode(args, &a); err != nil {
+			return err
+		}
+		sh, ok := e.backend.(platform.AudioSharer)
+		if !ok || !e.capsNow().AudioShare {
+			return platform.ErrNotSupported
+		}
+		outs, err := sh.AudioOutputs()
+		if err != nil {
+			return cmdErr("share-failed", "%v", err)
+		}
+		e.mu.Lock()
+		addr := ""
+		if e.dev != nil && e.dev.Connected {
+			addr = e.dev.Address
+		}
+		e.mu.Unlock()
+		if addr == "" {
+			return cmdErr("no-device", "no AirPods connected")
+		}
+		var pods, other string
+		for _, o := range outs {
+			if o.Bluetooth && platform.NormalizeAddress(o.Address) == addr {
+				pods = o.ID
+			} else if o.ID == a.With {
+				other = o.ID
+			}
+		}
+		if pods == "" {
+			return cmdErr("share-no-airpods", "the AirPods are not an audio output")
+		}
+		if other == "" {
+			return cmdErr("invalid", "unknown audio output %q", a.With)
+		}
+		if err := sh.StartSharing([]string{pods, other}); err != nil {
+			return cmdErr("share-failed", "%v", err)
+		}
+		e.pollShare()
+		return nil
+
+	case "stopSharing":
+		sh, ok := e.backend.(platform.AudioSharer)
+		if !ok {
+			return platform.ErrNotSupported
+		}
+		if err := sh.StopSharing(); err != nil {
+			return cmdErr("share-failed", "%v", err)
+		}
+		e.pollShare()
+		return nil
+
 	case "openURL":
 		var a struct {
 			URL string `json:"url"`
@@ -384,6 +494,14 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 		return nil
 	}
 	return cmdErr("invalid", "unknown command %q", name)
+}
+
+// capsNow returns the platform capabilities (they change when the user
+// grants a permission).
+func (e *Engine) capsNow() platform.Caps {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.caps
 }
 
 func (e *Engine) clientLocked() (*aap.Client, error) {
@@ -450,7 +568,11 @@ func (e *Engine) PatchSettings(patch []byte) (Settings, error) {
 			e.selectDeviceLocked(c, st)
 		}
 	}
+	if g := e.gest; g != nil && !g.test && !(st.HeadGestures && st.Experimental) {
+		e.endGesturesLocked()
+	}
 	e.applyScanningLocked()
+	e.applyWatchLocked()
 	e.mu.Unlock()
 	e.changed()
 	return st, nil

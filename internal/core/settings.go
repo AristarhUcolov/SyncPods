@@ -31,6 +31,12 @@ type Settings struct {
 	PreferredDevice string `json:"preferredDevice"`
 	Experimental    bool   `json:"experimental"`
 	FeatureFlags    int    `json:"featureFlags"`
+	// AnnounceMessages and AnnounceCalls read messages and callers aloud
+	// while the AirPods are worn.
+	AnnounceMessages bool `json:"announceMessages"`
+	AnnounceCalls    bool `json:"announceCalls"`
+	// HeadGestures: nod to answer a call, shake your head to decline it.
+	HeadGestures bool `json:"headGestures"`
 	// LastDevice remembers the most recent AirPods ("last seen").
 	LastDevice *LastDevice `json:"lastDevice,omitempty"`
 }

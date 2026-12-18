@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Battery widget, dark: iOS system colors. -->
+    <color name="widget_background">#FF1C1C1E</color>
+    <color name="widget_text">#FFFFFFFF</color>
+    <color name="widget_secondary">#99EBEBF5</color>
+    <color name="widget_track">#33FFFFFF</color>
+    <color name="widget_ok">#FF30D158</color>
+    <color name="widget_low">#FFFF453A</color>
+</resources>

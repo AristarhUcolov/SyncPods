@@ -2,6 +2,7 @@ package app.syncpods
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -38,17 +39,40 @@ object Notifications {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
 
+    private fun canPost(context: Context) = Build.VERSION.SDK_INT < 33 ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    /** The ongoing notification of the service: the AirPods and their battery. */
+    fun service(context: Context): Notification {
+        val pods = AirPodsStatus.parse(Prefs.status(context))?.takeIf { it.device }
+        val title = pods?.title ?: context.getString(R.string.service_title)
+        val text = pods?.text ?: context.getString(R.string.service_text)
+        return NotificationCompat.Builder(context, CH_SERVICE)
+            .setSmallIcon(R.drawable.ic_stat_syncpods)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setContentIntent(openAppIntent(context))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+    }
+
+    @SuppressLint("MissingPermission") // checked by canPost
+    fun updateService(context: Context) {
+        if (!canPost(context)) return
+        NotificationManagerCompat.from(context).notify(SERVICE_ID, service(context))
+    }
+
     /**
      * Shows an engine notification. "connected" and "popup" (AirPods
      * nearby, battery card) are heads-up, like the iPhone card.
      */
-    @SuppressLint("MissingPermission") // checked below
+    @SuppressLint("MissingPermission") // checked by canPost
     fun show(context: Context, tag: String, title: String, body: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
+        if (!canPost(context)) return
         createChannels(context)
         val headsUp = tag == "popup" || tag == "connected"
         val builder = NotificationCompat.Builder(context, if (headsUp) CH_POPUP else CH_ALERTS)
@@ -91,4 +115,8 @@ object Permissions {
     } else {
         granted(context, Manifest.permission.ACCESS_FINE_LOCATION)
     }
+
+    /** The user let SyncPods see notifications (Announce, head gestures for calls). */
+    fun notificationAccess(context: Context) =
+        NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 }

@@ -34,6 +34,9 @@ type Caps struct {
 	DigitalCrown          bool `json:"digitalCrown"`
 	HeartRate             bool `json:"heartRate"`
 	HearingHealth         bool `json:"hearingHealth"`
+	// CaseSpeaker: the charging case has a speaker (Find My sounds and
+	// charging chimes).
+	CaseSpeaker bool `json:"caseSpeaker"`
 }
 
 // Model is one entry of the device database.
@@ -57,12 +60,13 @@ var (
 	capsAirPods34 = Caps{EarDetection: true, Case: true, PressControls: true, HeadTracking: true}
 	capsAirPods4A = Caps{ANC: true, Transparency: true, Adaptive: true, ConversationAwareness: true,
 		PersonalizedVolume: true, LoudSoundReduction: true, EarDetection: true, Case: true,
-		PressControls: true, HeadTracking: true}
+		PressControls: true, HeadTracking: true, CaseSpeaker: true}
 	capsPro1 = Caps{ANC: true, Transparency: true, OneBudANC: true, EarDetection: true, Case: true,
 		PressControls: true, HeadTracking: true}
 	capsPro2 = Caps{ANC: true, Transparency: true, Adaptive: true, ConversationAwareness: true,
 		PersonalizedVolume: true, LoudSoundReduction: true, OneBudANC: true, VolumeSwipe: true,
-		EarDetection: true, Case: true, PressControls: true, HeadTracking: true, HearingHealth: true}
+		EarDetection: true, Case: true, PressControls: true, HeadTracking: true, HearingHealth: true,
+		CaseSpeaker: true}
 	capsPro3 = func() Caps { c := capsPro2; c.HeartRate = true; return c }()
 	capsMax  = Caps{ANC: true, Transparency: true, SingleBattery: true, EarDetection: true,
 		HeadTracking: true, DigitalCrown: true}

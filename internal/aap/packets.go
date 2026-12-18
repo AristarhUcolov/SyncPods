@@ -85,12 +85,13 @@ const (
 	CtlPressHoldDuration     ControlID = 0x18 // 0 default, 1 shorter, 2 shortest
 	CtlListeningModeCycle    ControlID = 0x1A // community-verified, bitmask of modes
 	CtlOneBudANC             ControlID = 0x1B // noise cancellation with one AirPod
-	CtlChimeVolume           ControlID = 0x1F
-	CtlVolumeSwipeInterval   ControlID = 0x23
+	CtlChimeVolume           ControlID = 0x1F // tone volume: 0..100
+	CtlVolumeSwipeInterval   ControlID = 0x23 // swipe duration: 0 default, 1 longer, 2 longest
 	CtlVolumeSwipe           ControlID = 0x25
 	CtlPersonalizedVolume    ControlID = 0x26 // adaptive volume
 	CtlConversationAwareness ControlID = 0x28 // community-verified
 	CtlAdaptiveStrength      ControlID = 0x2E // adaptive audio: 0 (less noise) .. 100 (more)
+	CtlInCaseTone            ControlID = 0x31 // charging case sounds
 	CtlAllowOffOption        ControlID = 0x34
 )
 
@@ -122,6 +123,8 @@ func (c ControlID) String() string {
 		return "conversation-awareness"
 	case CtlAdaptiveStrength:
 		return "adaptive-strength"
+	case CtlInCaseTone:
+		return "in-case-tone"
 	case CtlAllowOffOption:
 		return "allow-off-option"
 	}

@@ -8,4 +8,7 @@
     <string name="start_failed">Не удалось запустить SyncPods.</string>
     <string name="permission_nearby">Чтобы видеть AirPods, SyncPods нужно разрешение «Устройства поблизости». Включите его в Настройках → Приложения → SyncPods → Разрешения.</string>
     <string name="permission_location">SyncPods нужно разрешение на геолокацию: без него Android не даёт приложениям искать Bluetooth-устройства. Местоположение SyncPods не использует. Включите его в Настройках → Приложения → SyncPods → Разрешения.</string>
+    <string name="widget_name">Заряд AirPods</string>
+    <string name="widget_description">Заряд каждого наушника и кейса.</string>
+    <string name="widget_off">Нажмите, чтобы открыть SyncPods</string>
 </resources>

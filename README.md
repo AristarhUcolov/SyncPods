@@ -23,12 +23,15 @@ codebase in Go.
 ## Highlights
 
 - **Case pop-up**, like on an iPhone: open the case near your computer or phone and see both AirPods and the case.
-- **Battery** of each AirPod and the case in the tray, the app and notifications, with low-battery alerts.
+- **Battery** of each AirPod and the case in the tray, the app and notifications, with low-battery alerts; a home screen widget on Android.
 - **Ear detection**: music pauses when you take an AirPod out and resumes when you put it back.
 - **Noise control**: Off, Noise Cancellation, Transparency, Adaptive; Conversation Awareness, Personalized Volume, noise cancellation with one AirPod.\*
-- **Customization**: rename your AirPods, choose the modes press-and-hold cycles through, press speed, volume swipe.\*
+- **Customization**: rename your AirPods, choose the modes press-and-hold cycles through, press speed, volume swipe, microphone side, case sounds, tone volume.\*
 - **About**: exact battery, firmware, model and serial numbers.\*
 - **Audio**: volume and left/right balance, background sounds (noise, ocean, rain, stream), Live Listen (your computer's or phone's microphone in your AirPods), head tracking view.\*
+- **Announce**: new messages are read aloud while you wear your AirPods (Linux, Android); on Android also who is calling.
+- **Head gestures** on Android: nod to answer a call, shake your head to decline.\*
+- **Share audio** on Linux: listen on your AirPods and on other headphones or speakers at the same time.
 - **An honest feature list** inside the app: what works on your system and what only Apple can do.
 - **English and Russian**, light and dark theme, no account, no telemetry.
 
@@ -52,7 +55,7 @@ Or [build it yourself](docs/BUILD.md): `go run ./cmd/syncpods --demo` starts the
 2. Start SyncPods. It lives in the tray (Windows, Linux) or as a quiet notification (Android) and can start with the system.
 3. Open the case nearby: the pop-up shows the battery. Put the AirPods in your ears and the music follows you.
 
-On Android, allow *Nearby devices* and notifications when asked: they are needed to see the AirPods. If the phone stops SyncPods in the background, exclude it from battery optimization.
+On Android, allow *Nearby devices* and notifications when asked: they are needed to see the AirPods. If the phone stops SyncPods in the background, exclude it from battery optimization. To have messages and calls announced, turn on notification access for SyncPods; if Android greys the switch out (apps installed from an APK), first open *App info → ⋮ → Allow restricted settings*.
 
 ## What works where
 
@@ -90,9 +93,11 @@ The same table is in the app (*Features*), with a note for each line.
 | Rename AirPods | ➖ | ✅ | 🧪 |
 | Press and hold actions | 🔵 | 🔵 | 🔵 |
 | Choose press-and-hold modes | ➖ | ✅ | 🧪 |
-| Press speed and hold duration | ➖ | 🧪 | 🧪 |
+| Press speed, hold and swipe duration | ➖ | 🧪 | 🧪 |
 | Swipe volume control on/off | ➖ | 🧪 | 🧪 |
 | Turn ear detection on or off | ➖ | 🧪 | 🧪 |
+| Charging case sounds | ➖ | 🧪 | 🧪 |
+| Tone volume | ➖ | 🧪 | 🧪 |
 
 **Playback**
 
@@ -138,8 +143,8 @@ The same table is in the app (*Features*), with a note for each line.
 |---|:-:|:-:|:-:|
 | Siri and "Hey Siri" | ❌ | ❌ | ❌ |
 | Voice assistant | 🔵 | 🔵 | 🔵 |
-| Announce calls | ➖ | ➖ | 🗓️ |
-| Announce notifications | ➖ | ➖ | 🗓️ |
+| Announce calls | ➖ | ➖ | 🧪 |
+| Announce notifications | ➖ | 🧪 | 🧪 |
 
 **Calls and Microphone**
 
@@ -147,10 +152,11 @@ The same table is in the app (*Features*), with a note for each line.
 |---|:-:|:-:|:-:|
 | Answer and end calls | 🔵 | 🔵 | 🔵 |
 | Microphone | 🔵 | 🔵 | 🔵 |
+| Choose the microphone: left, right or automatic | ➖ | 🧪 | 🧪 |
 | Noise reduction in calls | 🔵 | 🔵 | 🔵 |
 | Voice Isolation | ❌ | ❌ | ❌ |
 | FaceTime | ❌ | ❌ | ❌ |
-| Head gestures (nod to answer) | ➖ | 🗓️ | 🗓️ |
+| Head gestures (nod to answer) | ➖ | ➖ | 🧪 |
 | Live Translation | ❌ | ❌ | ❌ |
 
 **Find My**
@@ -166,7 +172,7 @@ The same table is in the app (*Features*), with a note for each line.
 
 | Feature | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
-| Share audio | ➖ | 🗓️ | ➖ |
+| Share audio | ➖ | 🧪 | ➖ |
 | Apple Watch, iPad, Mac, Apple TV, Vision Pro | ❌ | ❌ | ❌ |
 | All settings in one place | ✅ | ✅ | ✅ |
 

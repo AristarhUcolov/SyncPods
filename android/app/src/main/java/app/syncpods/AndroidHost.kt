@@ -1,9 +1,12 @@
 package app.syncpods
 
+import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -24,6 +27,10 @@ class AndroidHost(
 ) : Host {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
+
+    /** Set by Quit: a status sent meanwhile must not bring the widget back. */
+    @Volatile
+    private var quitting = false
 
     override fun openAAP(address: String?): Socket =
         AapSocket.open(context, address ?: throw IllegalArgumentException("no address"))
@@ -73,18 +80,41 @@ class AndroidHost(
 
     override fun openURL(url: String?) {
         val u = url.orEmpty()
+        if (u == "settings:notification-access") {
+            openNotificationAccess()
+            return
+        }
         val intent = when (u) {
             "settings:bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             "settings:sound" -> Intent(Settings.ACTION_SOUND_SETTINGS)
             "settings:accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
             "settings:notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            "settings:app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
             else -> {
                 require(u.startsWith("https://")) { "only https links can be opened" }
                 Intent(Intent.ACTION_VIEW, Uri.parse(u))
             }
         }
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** The notification access switch of SyncPods, or the list of all such apps. */
+    private fun openNotificationAccess() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            val component = ComponentName(context, AlertListener::class.java).flattenToString()
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                        .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+                return
+            } catch (e: ActivityNotFoundException) {
+                // some phones only have the list
+            }
+        }
+        context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun showApp(page: String?) {
@@ -107,10 +137,49 @@ class AndroidHost(
     override fun language(): String = Locale.getDefault().toLanguageTag()
 
     override fun quit() {
+        quitting = true
         main.post {
+            AlertListener.enabled = false
+            Speech.shutdown()
             context.stopService(Intent(context, SyncPodsService::class.java))
             MainActivity.finishAll()
+            Prefs.setStatus(context, "") // the widget shows that SyncPods is off
+            BatteryWidget.updateAll(context)
             Thread { SyncPodsCore.stop() }.start()
+        }
+    }
+
+    override fun speak(text: String?, lang: String?) {
+        try {
+            Speech.speak(context, text.orEmpty(), lang.orEmpty())
+        } catch (e: Exception) {
+            Log.w(SyncPodsCore.TAG, "cannot speak", e)
+        }
+    }
+
+    override fun watchAlerts(on: Boolean) {
+        AlertListener.enabled = on
+    }
+
+    override fun answerCall() {
+        Calls.answer(context)
+    }
+
+    override fun declineCall() {
+        Calls.decline(context)
+    }
+
+    override fun updateStatus(status: String?) {
+        val json = status.orEmpty()
+        main.post {
+            if (quitting) return@post
+            try {
+                Prefs.setStatus(context, json)
+                SyncPodsService.update(context)
+                BatteryWidget.updateAll(context)
+            } catch (e: Exception) {
+                Log.w(SyncPodsCore.TAG, "cannot show the status", e)
+            }
         }
     }
 }
@@ -123,5 +192,19 @@ object Prefs {
 
     fun setAutostart(context: Context, on: Boolean) {
         prefs(context).edit().putBoolean("autostart", on).apply()
+    }
+
+    /** The last AirPods status from the core (JSON), "" while SyncPods is off. */
+    fun status(context: Context): String = prefs(context).getString("status", null).orEmpty()
+
+    fun setStatus(context: Context, json: String) {
+        prefs(context).edit().putString("status", json).apply()
+    }
+
+    /** Whether SyncPods already asked for a runtime permission once. */
+    fun asked(context: Context, permission: String) = prefs(context).getBoolean("asked:$permission", false)
+
+    fun setAsked(context: Context, permission: String) {
+        prefs(context).edit().putBoolean("asked:$permission", true).apply()
     }
 }

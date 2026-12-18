@@ -9,6 +9,7 @@ package linux
 
 import (
 	"fmt"
+	"html"
 	"math"
 	"regexp"
 	"strconv"
@@ -207,4 +208,137 @@ func desktopExecArg(s string) string {
 	}
 	b.WriteByte('"')
 	return b.String()
+}
+
+// pactlSink is one output listed by "pactl list sinks".
+type pactlSink struct {
+	Name        string
+	Description string
+	Address     string // Bluetooth address, if any
+	Bluetooth   bool
+}
+
+// parsePactlSinks reads "LC_ALL=C pactl list sinks" (PulseAudio and
+// PipeWire). Bluetooth outputs carry their address in api.bluez5.address
+// (PipeWire) or device.string (PulseAudio).
+func parsePactlSinks(out string) []pactlSink {
+	var sinks []pactlSink
+	for _, line := range strings.Split(out, "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(line, "Sink #") {
+			sinks = append(sinks, pactlSink{})
+			continue
+		}
+		if len(sinks) == 0 {
+			continue
+		}
+		cur := &sinks[len(sinks)-1]
+		switch {
+		case strings.HasPrefix(t, "Name:"):
+			cur.Name = strings.TrimSpace(strings.TrimPrefix(t, "Name:"))
+		case strings.HasPrefix(t, "Description:"):
+			cur.Description = strings.TrimSpace(strings.TrimPrefix(t, "Description:"))
+		default:
+			k, v, ok := strings.Cut(t, " = ")
+			if !ok {
+				continue
+			}
+			v = strings.Trim(v, `"`)
+			switch k {
+			case "api.bluez5.address", "device.string", "bluez5.address":
+				if _, err := parseBDAddr(v); err == nil {
+					cur.Address = platform.NormalizeAddress(v)
+				}
+			case "device.bus", "device.api":
+				if v == "bluetooth" || v == "bluez5" {
+					cur.Bluetooth = true
+				}
+			}
+		}
+	}
+	out2 := sinks[:0]
+	for _, s := range sinks {
+		if s.Name == "" || strings.HasPrefix(s.Name, "auto_null") {
+			continue
+		}
+		if strings.HasPrefix(s.Name, "bluez_") || s.Address != "" {
+			s.Bluetooth = true
+		}
+		if s.Description == "" {
+			s.Description = s.Name
+		}
+		out2 = append(out2, s)
+	}
+	return out2
+}
+
+// pactlColumn returns the first column of every line of "pactl list short"
+// output (module or stream indexes).
+func pactlColumn(out string) []string {
+	var ids []string
+	for _, line := range strings.Split(out, "\n") {
+		if f := strings.Fields(line); len(f) > 0 {
+			ids = append(ids, f[0])
+		}
+	}
+	return ids
+}
+
+// pactlDefaultSink reads the default output from "pactl info" output.
+func pactlDefaultSink(info string) string {
+	for _, line := range strings.Split(info, "\n") {
+		if v, ok := strings.CutPrefix(strings.TrimSpace(line), "Default Sink:"); ok {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
+}
+
+// desktopNote is a notification sent to org.freedesktop.Notifications.
+type desktopNote struct {
+	App          string
+	DesktopEntry string
+	Summary      string
+	Body         string
+	Category     string
+	Urgency      byte // 0 low, 1 normal, 2 critical
+	Transient    bool
+	// Synchronous: on-screen displays (volume, brightness) that replace
+	// each other.
+	Synchronous bool
+}
+
+// noteAlert turns a desktop notification into a message to read aloud. It
+// reports false for SyncPods' own notifications, on-screen displays,
+// low-priority and system notifications (devices, network, transfers).
+func noteAlert(n desktopNote) (platform.Alert, bool) {
+	if strings.EqualFold(n.App, "SyncPods") || strings.EqualFold(n.DesktopEntry, "syncpods") ||
+		n.Transient || n.Synchronous || n.Urgency == 0 {
+		return platform.Alert{}, false
+	}
+	cat := strings.ToLower(n.Category)
+	for _, skip := range []string{"device", "network", "presence", "transfer", "call", "x-gnome.music"} {
+		if cat == skip || strings.HasPrefix(cat, skip+".") {
+			return platform.Alert{}, false
+		}
+	}
+	summary := strings.TrimSpace(stripMarkup(n.Summary))
+	body := strings.TrimSpace(stripMarkup(n.Body))
+	if summary == "" && body == "" {
+		return platform.Alert{}, false
+	}
+	app := strings.TrimSpace(n.App)
+	return platform.Alert{Key: "desktop|" + app + "|" + summary, Kind: platform.AlertMessage,
+		App: app, Title: summary, Body: body}, true
+}
+
+var markupRe = regexp.MustCompile(`<[^>]*>`)
+
+// stripMarkup removes the simple markup (b, i, u, a, img) and entities that
+// notification bodies may contain.
+func stripMarkup(s string) string {
+	if !strings.ContainsAny(s, "<&") {
+		return s
+	}
+	return html.UnescapeString(markupRe.ReplaceAllString(s, ""))
 }

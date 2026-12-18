@@ -117,6 +117,13 @@ type Engine struct {
 	ui            UIHooks
 	subs          map[*Subscription]struct{}
 
+	// Announcements, head gestures and audio sharing (announce.go).
+	spoken        map[string]spokenEntry
+	gest          *gestureSession
+	watching      *bool
+	share         *ShareState
+	lastSharePoll time.Time
+
 	// duck is only touched by the action goroutine.
 	duck duckState
 }
@@ -141,6 +148,7 @@ func NewEngine(backend platform.Backend, store *SettingsStore, log *slog.Logger,
 		lastPopup: map[uint16]time.Time{},
 		lowBat:    map[string]bool{},
 		subs:      map[*Subscription]struct{}{},
+		spoken:    map[string]spokenEntry{},
 	}
 	if ld := store.Get().LastDevice; ld != nil && ld.IRK != "" {
 		if k, err := hex.DecodeString(ld.IRK); err == nil && len(k) == 16 {
@@ -196,6 +204,7 @@ func (e *Engine) Run(ctx context.Context) error {
 
 	e.mu.Lock()
 	e.applyScanningLocked()
+	e.applyWatchLocked()
 	e.mu.Unlock()
 
 	tick := time.NewTicker(time.Second)
@@ -363,6 +372,11 @@ func (e *Engine) State() State {
 		a := *e.audio
 		s.Audio = &a
 	}
+	if e.share != nil && e.caps.AudioShare {
+		sh := *e.share
+		s.Share = &sh
+	}
+	s.Gestures = e.gestureStateLocked()
 	return s
 }
 
@@ -397,6 +411,20 @@ func (e *Engine) handleEvent(ev platform.Event) {
 		e.onClassic(ev)
 	case platform.Advertisement:
 		e.onAdvertisement(ev)
+	case platform.Alert:
+		e.onAlert(ev)
+	case platform.AlertEnded:
+		e.onAlertEnded(ev.Key)
+	case platform.CapsChanged:
+		caps := e.backend.Caps()
+		e.mu.Lock()
+		e.caps = caps
+		if e.gest != nil && !e.gest.test && (!caps.CallControl || caps.CallSetup != "") {
+			e.endGesturesLocked()
+		}
+		e.applyWatchLocked()
+		e.mu.Unlock()
+		e.changed()
 	}
 }
 
@@ -530,6 +558,15 @@ func (e *Engine) onDisconnectLocked() {
 	d.HeadTracking = false
 	d.Speaking = false
 	d.LastSeen = time.Now()
+	e.gest = nil
+	if sh, ok := e.backend.(platform.AudioSharer); ok && e.share != nil && len(e.share.Active) > 0 {
+		e.enqueue(func() {
+			if err := sh.StopSharing(); err != nil {
+				e.log.Warn("stopping audio sharing failed", "err", err)
+			}
+			e.pollShare()
+		})
+	}
 	e.stopAAPLocked()
 	e.pause = pauseState{}
 	e.lowBat = map[string]bool{}
@@ -657,6 +694,7 @@ func (e *Engine) runAAP(ctx context.Context, s *aapSession) {
 		e.mu.Lock()
 		if e.session == s {
 			s.client = nil
+			e.gest = nil
 			if e.dev != nil {
 				e.dev.HeadTracking = false
 				if e.dev.Connected {
@@ -732,6 +770,7 @@ func (e *Engine) onAAP(s *aapSession, ev aap.Event) {
 			e.lastHead = now
 			e.publishLocked("head", ev.Sample)
 		}
+		e.onHeadSampleLocked(ev.Sample, now)
 	case aap.KeysEvent:
 		if len(ev.Keys.IRK) == 16 {
 			e.irk, e.irkAddr = ev.Keys.IRK, d.Address
@@ -802,6 +841,14 @@ func applyControl(c *Controls, v aap.ControlValue) {
 		c.PressSpeed = ptr(int(v.Data[0]))
 	case aap.CtlPressHoldDuration:
 		c.HoldDuration = ptr(int(v.Data[0]))
+	case aap.CtlMicMode:
+		c.MicMode = ptr(int(v.Data[0]))
+	case aap.CtlChimeVolume:
+		c.ToneVolume = ptr(int(v.Data[0]))
+	case aap.CtlVolumeSwipeInterval:
+		c.SwipeDuration = ptr(int(v.Data[0]))
+	case aap.CtlInCaseTone:
+		c.CaseSounds = ptr(v.Bool())
 	}
 }
 
@@ -1135,8 +1182,9 @@ func (e *Engine) restoreDuck() {
 func (e *Engine) notify(tag, title, body string) {
 	e.mu.Lock()
 	e.publishLocked("toast", map[string]string{"title": title, "body": body})
+	system := e.caps.Notifications
 	e.mu.Unlock()
-	if !e.caps.Notifications {
+	if !system {
 		return
 	}
 	e.enqueue(func() {
@@ -1224,8 +1272,12 @@ func (e *Engine) housekeeping() {
 			changed = true
 		}
 	}
-	// Stop head tracking when no window is open any more.
-	if d := e.dev; d != nil && d.HeadTracking && e.windowsLocked() == 0 {
+	if e.housekeepAnnounceLocked(now) {
+		changed = true
+	}
+	// Stop head tracking when no window is open any more (unless SyncPods
+	// is listening for head gestures).
+	if d := e.dev; d != nil && d.HeadTracking && e.windowsLocked() == 0 && e.gest == nil {
 		if e.session != nil && e.session.client != nil {
 			c := e.session.client
 			d.HeadTracking = false
@@ -1237,10 +1289,17 @@ func (e *Engine) housekeeping() {
 	if pollAudio {
 		e.lastAudioPoll = now
 	}
+	pollShare := e.windowsLocked() > 0 && e.caps.AudioShare && now.Sub(e.lastSharePoll) > 4*time.Second
+	if pollShare {
+		e.lastSharePoll = now
+	}
 	e.applyScanningLocked()
 	e.mu.Unlock()
 	if pollAudio {
 		e.enqueue(e.pollAudio)
+	}
+	if pollShare {
+		e.enqueue(e.pollShare)
 	}
 	if changed {
 		e.changed()

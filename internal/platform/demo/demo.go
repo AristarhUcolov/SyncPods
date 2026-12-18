@@ -13,6 +13,8 @@ import (
 	"log/slog"
 	"math"
 	"math/rand/v2"
+	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,6 +49,9 @@ type Backend struct {
 	dev       *device
 	media     *media
 	volume    *volume
+	sharing   []string
+	messages  int
+	ringing   bool
 }
 
 // New creates a demo backend.
@@ -68,7 +73,8 @@ func (b *Backend) Name() string { return "demo" }
 
 func (b *Backend) Caps() platform.Caps {
 	return platform.Caps{AAP: true, BLE: true, Media: true, Volume: true, Balance: true,
-		ConnectControl: true, Notifications: true, Autostart: true, Demo: true}
+		ConnectControl: true, Notifications: true, Autostart: true, Demo: true,
+		Announce: true, AnnounceCalls: true, CallControl: true, AudioShare: true}
 }
 
 func (b *Backend) emit(ev platform.Event) {
@@ -200,6 +206,85 @@ func (b *Backend) SystemLanguage() string {
 	return "en-US"
 }
 
+// Speak "reads" an announcement aloud (the demo UI speaks it with the
+// browser's speech synthesis).
+func (b *Backend) Speak(text, lang string) error {
+	b.log.Info("demo announcement", "lang", lang, "text", text)
+	return nil
+}
+
+// AnswerCall answers the simulated call.
+func (b *Backend) AnswerCall() error { return b.endCall("answered") }
+
+// DeclineCall declines the simulated call.
+func (b *Backend) DeclineCall() error { return b.endCall("declined") }
+
+func (b *Backend) endCall(how string) error {
+	b.mu.Lock()
+	ringing := b.ringing
+	b.ringing = false
+	b.mu.Unlock()
+	if !ringing {
+		return errors.New("demo: no call is ringing")
+	}
+	b.log.Info("demo call " + how)
+	b.emit(platform.AlertEnded{Key: demoCallKey})
+	return nil
+}
+
+const demoCallKey = "demo-call"
+
+// AudioOutputs lists simulated outputs: the AirPods, the computer's
+// speakers and a second pair of headphones.
+func (b *Backend) AudioOutputs() ([]platform.AudioOutput, error) {
+	outs := []platform.AudioOutput{
+		{ID: "demo-speakers", Name: b.demoText("Built-in Speakers", "Встроенные динамики")},
+		{ID: "demo-beats", Name: "Beats Studio Pro", Bluetooth: true, Address: "C8:2A:14:00:33:44"},
+	}
+	b.mu.Lock()
+	connected := b.connected
+	b.mu.Unlock()
+	if connected {
+		outs = append([]platform.AudioOutput{{ID: "demo-airpods", Name: b.dev.getName(), Bluetooth: true, Address: Address}}, outs...)
+	}
+	return outs, nil
+}
+
+// Sharing returns the outputs playing together.
+func (b *Backend) Sharing() []string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return append([]string(nil), b.sharing...)
+}
+
+// StartSharing plays on several outputs at once.
+func (b *Backend) StartSharing(ids []string) error {
+	if len(ids) < 2 {
+		return errors.New("demo: pick two outputs")
+	}
+	b.mu.Lock()
+	b.sharing = append([]string(nil), ids...)
+	b.mu.Unlock()
+	b.log.Info("demo audio sharing", "outputs", strings.Join(ids, ","))
+	return nil
+}
+
+// StopSharing plays on the AirPods only again.
+func (b *Backend) StopSharing() error {
+	b.mu.Lock()
+	b.sharing = nil
+	b.mu.Unlock()
+	return nil
+}
+
+// demoText returns the English or Russian sample text.
+func (b *Backend) demoText(en, ru string) string {
+	if strings.HasPrefix(strings.ToLower(b.SystemLanguage()), "ru") {
+		return ru
+	}
+	return en
+}
+
 // Playing reports whether the simulated media player is playing.
 func (b *Backend) Playing() bool {
 	b.media.mu.Lock()
@@ -235,6 +320,33 @@ func (b *Backend) DemoAction(action string) error {
 		b.media.mu.Lock()
 		b.media.playing = !b.media.playing
 		b.media.mu.Unlock()
+	case "incoming-call":
+		b.mu.Lock()
+		b.ringing = true
+		b.mu.Unlock()
+		b.emit(platform.Alert{Key: demoCallKey, Kind: platform.AlertCall, App: "Phone",
+			Title: b.demoText("Alex", "Саша")})
+	case "end-call":
+		b.mu.Lock()
+		b.ringing = false
+		b.mu.Unlock()
+		b.emit(platform.AlertEnded{Key: demoCallKey})
+	case "incoming-message":
+		b.mu.Lock()
+		b.messages++
+		n := b.messages
+		b.mu.Unlock()
+		b.emit(platform.Alert{Key: "demo-message-" + strconv.Itoa(n), Kind: platform.AlertMessage,
+			App: b.demoText("Messages", "Сообщения"), Title: b.demoText("Alex", "Саша"),
+			Body: b.demoText("Are we still meeting at six?", "Мы всё ещё встречаемся в шесть?")})
+	case "nod", "shake":
+		d.mu.Lock()
+		s := d.session
+		d.mu.Unlock()
+		if s == nil {
+			return errors.New("demo: the AirPods are not connected")
+		}
+		s.gesture(action)
 	default:
 		return errors.New("demo: unknown action " + action)
 	}
@@ -275,6 +387,10 @@ func newDevice() *device {
 			aap.CtlPressSpeed:            0,
 			aap.CtlPressHoldDuration:     0,
 			aap.CtlAllowOffOption:        aap.On,
+			aap.CtlMicMode:               0,
+			aap.CtlChimeVolume:           80,
+			aap.CtlVolumeSwipeInterval:   0,
+			aap.CtlInCaseTone:            aap.On,
 		},
 		left: 92, right: 87, caseLvl: 64, caseChg: true,
 		leftEar: aap.InEar, rightEar: aap.InEar,
@@ -448,6 +564,32 @@ type session struct {
 	once     sync.Once
 	headMu   sync.Mutex
 	headStop chan struct{}
+	// A nod or shake mixed into the head tracking stream.
+	gestKind  string
+	gestStart time.Time
+}
+
+// gesture moves the simulated head (only visible while head tracking runs).
+func (s *session) gesture(kind string) {
+	s.headMu.Lock()
+	s.gestKind, s.gestStart = kind, time.Now()
+	s.headMu.Unlock()
+}
+
+// gestureMotion returns the extra motion of a running nod or shake.
+func (s *session) gestureMotion() (h, v float64) {
+	s.headMu.Lock()
+	kind, start := s.gestKind, s.gestStart
+	s.headMu.Unlock()
+	x := time.Since(start).Seconds()
+	if kind == "" || x > 1.4 {
+		return 0, 0
+	}
+	swing := math.Sin(2 * math.Pi * 2.2 * x)
+	if kind == "nod" {
+		return 0, 1100 * swing
+	}
+	return 1200 * swing, 0
 }
 
 func (s *session) push(p []byte) {
@@ -575,17 +717,20 @@ func (s *session) startHead() {
 			case <-s.closed:
 				return
 			case <-t.C:
+				// Orientation as community tools decode it: pitch is the
+				// mean of o2 and o3, yaw half their difference.
 				x := time.Since(start).Seconds()
-				yaw := int16(9000 * math.Sin(x*0.7))
-				pitch := int16(2500 * math.Sin(x*1.3))
-				roll := int16(1200 * math.Sin(x*0.9))
+				gh, gv := s.gestureMotion()
+				yaw := 7000*math.Sin(x*0.7) + 3*gh
+				pitch := 2000*math.Sin(x*1.3) + 2*gv
 				p := make([]byte, 60)
 				copy(p, []byte{0x04, 0x00, 0x04, 0x00, 0x17, 0x00})
-				binary.LittleEndian.PutUint16(p[43:], uint16(yaw))
-				binary.LittleEndian.PutUint16(p[45:], uint16(pitch))
-				binary.LittleEndian.PutUint16(p[47:], uint16(roll))
-				binary.LittleEndian.PutUint16(p[51:], uint16(int16(300*math.Sin(x*2))))
-				binary.LittleEndian.PutUint16(p[53:], uint16(int16(200*math.Cos(x*2))))
+				le16 := func(at int, v float64) { binary.LittleEndian.PutUint16(p[at:], uint16(int16(v))) }
+				le16(43, 19000+300*math.Sin(x*0.9))
+				le16(45, pitch+yaw)
+				le16(47, pitch-yaw)
+				le16(51, 300*math.Sin(x*2)+gh)
+				le16(53, 200*math.Cos(x*2)+gv)
 				s.push(p)
 			}
 		}

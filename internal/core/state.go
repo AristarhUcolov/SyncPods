@@ -24,6 +24,10 @@ type State struct {
 	Language       string          `json:"language"`
 	Autostart      bool            `json:"autostart"`
 	Audio          *AudioState     `json:"audio,omitempty"`
+	Share          *ShareState     `json:"share,omitempty"`
+	// Gestures is true while SyncPods listens for head gestures (a call is
+	// ringing, or the user is trying them out).
+	Gestures *GestureState `json:"gestures,omitempty"`
 }
 
 // AdapterState describes the Bluetooth adapter.
@@ -128,6 +132,10 @@ type Controls struct {
 	AdaptiveStrength      *int     `json:"adaptiveStrength,omitempty"`
 	PressSpeed            *int     `json:"pressSpeed,omitempty"`
 	HoldDuration          *int     `json:"holdDuration,omitempty"`
+	MicMode               *int     `json:"micMode,omitempty"`       // 0 auto, 1 right, 2 left
+	ToneVolume            *int     `json:"toneVolume,omitempty"`    // 0..100
+	SwipeDuration         *int     `json:"swipeDuration,omitempty"` // 0 default, 1 longer, 2 longest
+	CaseSounds            *bool    `json:"caseSounds,omitempty"`
 }
 
 // Nearby is an Apple audio device seen via BLE.
@@ -159,6 +167,21 @@ type ClassicDevice struct {
 type AudioState struct {
 	Volume  float64 `json:"volume"`
 	Balance float64 `json:"balance"`
+}
+
+// ShareState lists the audio outputs and which of them play together.
+type ShareState struct {
+	Outputs []platform.AudioOutput `json:"outputs"`
+	Active  []string               `json:"active,omitempty"`
+	// AirPods is the ID of the active AirPods' output, if the system has one.
+	AirPods string `json:"airpods,omitempty"`
+}
+
+// GestureState describes a running head gesture session.
+type GestureState struct {
+	// Call is the caller of the ringing call ("" while trying gestures out).
+	Call string `json:"call,omitempty"`
+	Test bool   `json:"test"`
 }
 
 // PopupInfo is shown when AirPods appear nearby (case opened).

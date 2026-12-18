@@ -8,6 +8,7 @@ import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.webkit.JavascriptInterface
@@ -41,6 +42,9 @@ class MainActivity : ComponentActivity() {
 
     private val askPermissions =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { start() }
+
+    private val askCalls =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { SyncPodsCore.refresh() }
 
     private val askMicrophone =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -201,6 +205,28 @@ class MainActivity : ComponentActivity() {
         askMicrophone.launch(Manifest.permission.RECORD_AUDIO)
     }
 
+    /** A permission the page asked for ("calls": answer calls by a nod). */
+    private fun onPagePermission(kind: String) {
+        if (kind != "calls") return
+        val permission = Manifest.permission.ANSWER_PHONE_CALLS
+        when {
+            Permissions.granted(this, permission) -> SyncPodsCore.refresh()
+            // Denied for good: only the app's settings can allow it now.
+            Prefs.asked(this, permission) && !shouldShowRequestPermissionRationale(permission) -> openAppSettings()
+            else -> {
+                Prefs.setAsked(this, permission)
+                askCalls.launch(permission)
+            }
+        }
+    }
+
+    private fun openAppSettings() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+        } catch (e: ActivityNotFoundException) {
+        }
+    }
+
     private fun isLocal(uri: Uri?) = uri?.scheme == "http" && uri.host == "127.0.0.1"
 
     private fun openExternal(uri: Uri) {
@@ -225,6 +251,12 @@ class MainActivity : ComponentActivity() {
         fun setTheme(theme: String?) {
             val dark = theme == "dark"
             runOnUiThread { if (!isDestroyed) applyTheme(dark) }
+        }
+
+        @JavascriptInterface
+        fun requestPermission(kind: String?) {
+            val k = kind.orEmpty()
+            runOnUiThread { if (!isDestroyed) onPagePermission(k) }
         }
     }
 

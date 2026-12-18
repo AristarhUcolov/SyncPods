@@ -1,0 +1,232 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The battery widget, drawn by the launcher with RemoteViews. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <TextView
+        android:id="@+id/widget_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:fontFamily="sans-serif-medium"
+        android:maxLines="1"
+        android:text="@string/app_name"
+        android:textColor="@color/widget_text"
+        android:textSize="15sp" />
+
+    <LinearLayout
+        android:id="@+id/widget_rings"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/slot0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="58dp"
+                android:layout_height="58dp">
+
+                <ProgressBar
+                    android:id="@+id/ring0"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:maxHeight="58dp"
+                    android:maxWidth="58dp"
+                    android:minHeight="58dp"
+                    android:minWidth="58dp"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring_ok" />
+
+                <ProgressBar
+                    android:id="@+id/ring0_low"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:maxHeight="58dp"
+                    android:maxWidth="58dp"
+                    android:minHeight="58dp"
+                    android:minWidth="58dp"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring_low"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/level0"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_text"
+                    android:textSize="14sp" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/label0"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/widget_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/slot1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="58dp"
+                android:layout_height="58dp">
+
+                <ProgressBar
+                    android:id="@+id/ring1"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:maxHeight="58dp"
+                    android:maxWidth="58dp"
+                    android:minHeight="58dp"
+                    android:minWidth="58dp"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring_ok" />
+
+                <ProgressBar
+                    android:id="@+id/ring1_low"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:maxHeight="58dp"
+                    android:maxWidth="58dp"
+                    android:minHeight="58dp"
+                    android:minWidth="58dp"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring_low"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/level1"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_text"
+                    android:textSize="14sp" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/label1"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/widget_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/slot2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <FrameLayout
+                android:layout_width="58dp"
+                android:layout_height="58dp">
+
+                <ProgressBar
+                    android:id="@+id/ring2"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:maxHeight="58dp"
+                    android:maxWidth="58dp"
+                    android:minHeight="58dp"
+                    android:minWidth="58dp"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring_ok" />
+
+                <ProgressBar
+                    android:id="@+id/ring2_low"
+                    style="@android:style/Widget.ProgressBar.Horizontal"
+                    android:layout_width="58dp"
+                    android:layout_height="58dp"
+                    android:indeterminate="false"
+                    android:max="100"
+                    android:maxHeight="58dp"
+                    android:maxWidth="58dp"
+                    android:minHeight="58dp"
+                    android:minWidth="58dp"
+                    android:progress="0"
+                    android:progressDrawable="@drawable/widget_ring_low"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/level2"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:fontFamily="sans-serif-medium"
+                    android:maxLines="1"
+                    android:textColor="@color/widget_text"
+                    android:textSize="14sp" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/label2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/widget_secondary"
+                android:textSize="12sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/widget_message"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:gravity="center"
+        android:maxLines="2"
+        android:text="@string/widget_off"
+        android:textColor="@color/widget_secondary"
+        android:textSize="14sp" />
+</LinearLayout>
