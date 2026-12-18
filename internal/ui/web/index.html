@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}" data-theme="{{THEME}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="sp-token" content="{{TOKEN}}">
+<meta name="color-scheme" content="light dark">
+<title>SyncPods</title>
+<link rel="icon" href="/assets/img/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/assets/css/app.css">
+<script type="module" src="/assets/js/app.js"></script>
+</head>
+<body>
+<div class="app" id="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <img class="logo" src="/assets/img/logo.svg" alt="">
+      <div>
+        <div class="bn" id="brand-name">SyncPods</div>
+        <div class="bs" id="brand-sub"></div>
+      </div>
+    </div>
+    <nav class="nav" id="nav"></nav>
+    <div class="sidebar-foot" id="foot"></div>
+  </aside>
+  <main class="content" id="content">
+    <div class="mobile-bar">
+      <button class="back" id="back" type="button"><span id="back-icon"></span><span id="back-label">SyncPods</span></button>
+      <div class="mt" id="mobile-title"></div>
+    </div>
+    <div class="page" id="page"></div>
+  </main>
+</div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=SyncPods
+GenericName=AirPods Companion
+GenericName[ru]=Компаньон для AirPods
+Comment=Battery, ear detection and noise control for AirPods
+Comment[ru]=Заряд, датчики уха и шумоподавление для AirPods
+Exec=syncpods
+Icon=syncpods
+Terminal=false
+Categories=AudioVideo;Audio;Settings;HardwareSettings;
+Keywords=AirPods;Beats;Bluetooth;headphones;earbuds;battery;
+Keywords[ru]=AirPods;Beats;Bluetooth;наушники;заряд;
+StartupWMClass=SyncPods
+SingleMainWindow=true

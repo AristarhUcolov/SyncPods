@@ -1,0 +1,25 @@
+# Build output
+/dist/
+/syncpods
+/SyncPods.exe
+*.test
+
+# Android
+/android/app/libs/*.aar
+/android/app/libs/*.jar
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/local.properties
+/android/captures/
+*.keystore
+*.jks
+*.p12
+
+# Editors and OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db

@@ -1,0 +1,165 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Formatting
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then echo "Run gofmt -w on:"; echo "$unformatted"; exit 1; fi
+      - name: Vet (Linux, Windows, Android core)
+        run: |
+          go vet ./...
+          GOOS=windows go vet ./...
+          GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet ./mobile
+      - name: Unit tests
+        run: go test ./...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Web UI syntax
+        run: |
+          mkdir -p "$RUNNER_TEMP/js"
+          for f in internal/ui/web/assets/js/*.js; do cp "$f" "$RUNNER_TEMP/js/$(basename "$f" .js).mjs"; done
+          for f in "$RUNNER_TEMP"/js/*.mjs; do node --check "$f"; done
+
+  windows:
+    name: Windows
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        shell: bash
+        run: |
+          v=$(git describe --tags --always); export VERSION=${v#v}
+          sh build.sh windows
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/*.exe
+
+  linux:
+    name: Linux
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: |
+          v=$(git describe --tags --always); echo "VERSION=${v#v}" >> "$GITHUB_ENV"
+          VERSION=${v#v} sh build.sh linux
+      - name: Package
+        run: |
+          for arch in amd64 arm64; do
+            name=syncpods-linux-$arch
+            dir=$RUNNER_TEMP/$name
+            mkdir -p "$dir"
+            cp "dist/$name" "$dir/syncpods"
+            cp packaging/linux/install.sh packaging/linux/syncpods.desktop packaging/linux/syncpods.png \
+              README.md README.ru.md LICENSE "$dir/"
+            chmod 755 "$dir/syncpods" "$dir/install.sh"
+            tar -C "$RUNNER_TEMP" -czf "dist/syncpods-$VERSION-linux-$arch.tar.gz" "$name"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: dist/*.tar.gz
+
+  android:
+    name: Android
+    needs: test
+    runs-on: ubuntu-latest
+    env:
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Version and NDK
+        run: |
+          v=$(git describe --tags --always); echo "VERSION=${v#v}" >> "$GITHUB_ENV"
+          if [ -z "${ANDROID_NDK_HOME:-}" ]; then echo "ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"; fi
+      - name: Go core (gomobile bind)
+        run: sh build.sh android
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+      - name: APK (debug)
+        run: gradle -p android assembleDebug
+      - name: APK (release, signed)
+        if: env.HAS_KEYSTORE == 'true'
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          SYNCPODS_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SYNCPODS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          SYNCPODS_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          SYNCPODS_KEYSTORE="$RUNNER_TEMP/release.jks" gradle -p android assembleRelease
+          rm -f "$RUNNER_TEMP/release.jks"
+      - name: Collect
+        run: |
+          mkdir -p dist
+          release=android/app/build/outputs/apk/release/app-release.apk
+          if [ -f "$release" ]; then
+            cp "$release" "dist/SyncPods-$VERSION-android.apk"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "dist/SyncPods-$VERSION-android-debug.apk"
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: dist/*.apk
+
+  release:
+    name: Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [windows, linux, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "SyncPods ${GITHUB_REF_NAME#v}" --generate-notes

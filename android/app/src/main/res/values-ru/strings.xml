@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="service_title">SyncPods работает</string>
+    <string name="service_text">Следит за вашими AirPods: заряд, датчики уха и управление.</string>
+    <string name="channel_service">Фоновая служба</string>
+    <string name="channel_popup">AirPods рядом</string>
+    <string name="channel_alerts">Оповещения</string>
+    <string name="start_failed">Не удалось запустить SyncPods.</string>
+    <string name="permission_nearby">Чтобы видеть AirPods, SyncPods нужно разрешение «Устройства поблизости». Включите его в Настройках → Приложения → SyncPods → Разрешения.</string>
+    <string name="permission_location">SyncPods нужно разрешение на геолокацию: без него Android не даёт приложениям искать Bluetooth-устройства. Местоположение SyncPods не использует. Включите его в Настройках → Приложения → SyncPods → Разрешения.</string>
+</resources>

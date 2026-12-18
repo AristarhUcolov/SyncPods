@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">SyncPods</string>
+    <string name="service_title">SyncPods is running</string>
+    <string name="service_text">Keeping an eye on your AirPods: battery, ear detection and controls.</string>
+    <string name="channel_service">Background service</string>
+    <string name="channel_popup">AirPods nearby</string>
+    <string name="channel_alerts">Alerts</string>
+    <string name="start_failed">SyncPods could not start.</string>
+    <string name="permission_nearby">SyncPods needs the “Nearby devices” permission to see your AirPods. Allow it in Settings → Apps → SyncPods → Permissions.</string>
+    <string name="permission_location">SyncPods needs the location permission: without it Android doesn\'t let apps scan for Bluetooth devices. SyncPods never uses your location. Allow it in Settings → Apps → SyncPods → Permissions.</string>
+</resources>
