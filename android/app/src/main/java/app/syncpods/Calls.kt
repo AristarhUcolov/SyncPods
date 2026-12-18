@@ -17,7 +17,10 @@ object Calls {
     fun allowed(context: Context): Boolean =
         supported && Permissions.granted(context, Manifest.permission.ANSWER_PHONE_CALLS)
 
+    // acceptRingingCall and endCall are deprecated in favor of InCallService,
+    // which only the phone app may use; they still work with ANSWER_PHONE_CALLS.
     @SuppressLint("MissingPermission") // checked by allowed()
+    @Suppress("DEPRECATION")
     fun answer(context: Context) {
         check(allowed(context)) { "not allowed to answer calls" }
         val call = AlertListener.ringing
@@ -26,6 +29,7 @@ object Calls {
     }
 
     @SuppressLint("MissingPermission") // checked by allowed()
+    @Suppress("DEPRECATION")
     fun decline(context: Context) {
         check(allowed(context)) { "not allowed to decline calls" }
         val call = AlertListener.ringing

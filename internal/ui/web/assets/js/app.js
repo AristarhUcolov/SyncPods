@@ -605,7 +605,7 @@ function pageOverview(p) {
   p.append(adapterNotice());
   if (!s.device) {
     p.append(noDevice());
-    const ld = s.settings.lastDevice;
+    const ld = seenDevice(s);
     if (ld) {
       p.append(h('div', { style: 'height:24px' }));
       p.append(group(t('devices.lastSeen'), [row({ icon: 'location', iconColor: 'var(--green)', title: ld.name, sub: t('lastSeen.sub', { time: dateTime(ld.seen) }) })]));
@@ -698,7 +698,89 @@ function pageNoise(p) {
   if (s.caps.aap && s.settings.experimental) {
     p.append(group(t('noise.advanced'), [controlToggle('allowOff', t('noise.allowOff'), t('noise.allowOff.sub'))], null, { badge: 'exp' }));
   }
-  if (c.loudSoundReduction) p.append(group(t('noise.lsr'), [row({ icon: 'warning', iconColor: 'var(--orange)', title: t('noise.lsr.t'), sub: t('noise.lsr.d') })]));
+  if (s.device.transparency) p.append(transparencyGroup());
+  if (s.device.loudSoundReduction != null) {
+    p.append(group(t('noise.lsr'), [toggleRow({
+      key: 'lsr', title: t('noise.lsr.toggle'), sub: t('noise.lsr.d'),
+      get: (s) => s.device?.loudSoundReduction, set: (v) => cmd('setLoudSoundReduction', { on: v }), enabled: aapReady,
+    })], null, { badge: 'exp' }));
+  } else if (c.loudSoundReduction) {
+    p.append(group(t('noise.lsr'), [row({ icon: 'warning', iconColor: 'var(--orange)', title: t('noise.lsr.t'), sub: t('noise.lsr.d') })]));
+  }
+  if (s.caps.att && s.caps.attSetup === 'device-id' && c.transparency && s.settings.experimental) p.append(deviceIdGroup());
+}
+
+// adjustmentRows: Apple's sliders for Transparency and the hearing aid.
+// view(s) returns the current values; send(patch) writes them.
+function adjustmentRows(key, view, send, enabled) {
+  const pct = (v) => (v > 0.005 ? '+' : '') + Math.round(v * 100);
+  const sl = (k, min, label, ends, format) => sliderRow(label, slider({
+    key: key + '.' + k, min, max: 1, step: 0.05, get: (s) => view(s)?.[k], set: (v) => send({ [k]: v }), enabled,
+    left: ends?.[0], right: ends?.[1], format,
+  }));
+  return [
+    sl('amplification', -1, t('adj.amp'), null, pct),
+    sl('balance', -1, t('adj.balance'), [t('short.left'), t('short.right')]),
+    sl('tone', -1, t('adj.tone'), [t('adj.darker'), t('adj.brighter')]),
+    sl('noiseReduction', 0, t('adj.anr'), [t('adj.less'), t('adj.more')]),
+    toggleRow({ key: key + '.boost', title: t('adj.boost'), sub: t('adj.boost.sub'), get: (s) => view(s)?.conversationBoost, set: (v) => send({ conversationBoost: v }), enabled }),
+  ];
+}
+
+// transparencyGroup: Transparency customization, kept in the AirPods (ATT).
+function transparencyGroup() {
+  const view = (s) => s.device?.transparency;
+  const send = (patch) => cmd('setTransparency', { ...view(S.state), ...patch });
+  const on = (s) => aapReady(s) && !!view(s)?.enabled;
+  return group(t('tr.title'), [
+    toggleRow({ key: 'tr.enabled', title: t('tr.custom'), sub: t('tr.custom.sub'), get: (s) => view(s)?.enabled, set: (v) => send({ enabled: v }), enabled: aapReady }),
+    ...adjustmentRows('tr', view, send, on),
+  ], t('tr.foot'), { badge: 'exp' });
+}
+
+// deviceIdGroup explains the one-time BlueZ change that lets AirPods answer
+// on the ATT channel.
+function deviceIdGroup() {
+  const conf = h('div', { class: 'row' }, h('code', { class: 'mono', text: 'DeviceID = bluetooth:004C:0000:0000' }));
+  return group(t('devid.title'), [notice('blue', 'info', t('devid.t'), t('devid.d')), conf], t('devid.foot'), { badge: 'exp' });
+}
+
+// hearingAidGroup: the hearing aid's switch, audiogram and adjustments.
+// It's no medical device: the audiogram comes from a professional test.
+function hearingAidGroup() {
+  const view = (s) => s.device?.hearingAidSettings;
+  const send = (patch) => cmd('setHearingAidSettings', { ...view(S.state), ...patch });
+  const isOn = (s) => !!s.device?.controls?.hearingAid && s.device?.controls?.hearingAssist !== false;
+  const rows = [toggleRow({ key: 'ha.on', title: t('ha.toggle'), sub: t('ha.toggle.sub'), get: isOn, set: (v) => cmd('setHearingAid', { on: v }), enabled: aapReady })];
+
+  // Audiogram: hearing loss in dB HL per frequency and ear.
+  const freqs = ['250', '500', '1k', '2k', '3k', '4k', '6k', '8k'];
+  const inputs = { left: [], right: [] };
+  const grid = h('div', { class: 'audiogram' }, h('span'), ...freqs.map((f) => h('span', { class: 'hz', text: f })));
+  for (const side of ['left', 'right']) {
+    grid.append(h('span', { class: 'ear', text: t('short.' + side) }));
+    freqs.forEach((f, i) => {
+      const inp = h('input', { class: 'input', type: 'number', min: -10, max: 120, step: 5, inputmode: 'numeric', 'aria-label': `${t('short.' + side)} ${f} Hz` });
+      inputs[side].push(inp);
+      grid.append(inp);
+    });
+  }
+  bind((s) => {
+    const v = view(s);
+    if (!v || grid.contains(document.activeElement)) return;
+    for (const side of ['left', 'right']) inputs[side].forEach((inp, i) => { inp.value = Math.round(v[side][i]); });
+  });
+  const save = btn(t('ha.save'), async () => {
+    const read = (side) => inputs[side].map((inp) => Math.max(-10, Math.min(120, Math.round(+inp.value || 0))));
+    if (await send({ left: read('left'), right: read('right') })) toast(t('ha.title'), t('ha.saved'));
+  }, 'small');
+  bind((s) => save.toggleAttribute('disabled', !aapReady(s)));
+  rows.push(h('div', { class: 'row col' },
+    h('div', { class: 'main' }, h('div', { class: 'title', text: t('ha.audiogram') }), h('div', { class: 'sub', text: t('ha.audiogram.sub') })),
+    grid, h('div', { class: 'row-actions' }, save)));
+  rows.push(...adjustmentRows('ha', view, send, (s) => aapReady(s) && isOn(s)));
+  if (S.state.device.controls.amplificationSwipe != null) rows.push(controlToggle('amplificationSwipe', t('ha.swipe'), t('ha.swipe.sub')));
+  return group(t('ha.title'), rows, t('ha.foot'), { badge: 'exp' });
 }
 
 function pressHelp(m) {
@@ -761,6 +843,19 @@ function pageControls(p) {
       get: (s) => s.device.controls.micMode ?? 0, set: (v) => cmd('setControl', { control: 'micMode', value: v }), enabled: aapReady,
     }), t('mic.foot'), { badge: 'exp' }));
   }
+  const ctl = s.device.controls;
+  if (exp && (c.pressControls || ctl.hangUpOnce != null)) {
+    p.append(group(t('callctl.title'), [
+      row({ title: t('callctl.answer'), right: h('span', { class: 'value', text: t('callctl.answer.v') }) }),
+      ...choiceRows({
+        key: 'hangUpOnce', options: [false, true].map((v) => ({ value: v, label: t(v ? 'callctl.hangUp' : 'callctl.mute'), sub: t(v ? 'callctl.hangUp.d' : 'callctl.mute.d') })),
+        get: (s) => s.device.controls.hangUpOnce ?? false, set: (v) => cmd('setControl', { control: 'hangUpOnce', value: v }), enabled: aapReady,
+      }),
+    ], t('callctl.foot'), { badge: 'exp' }));
+  }
+  if (exp && (c.sleepDetection || ctl.sleepDetection != null)) {
+    p.append(group(t('sleep.title'), [controlToggle('sleepDetection', t('sleep.t'), t('sleep.sub'))], t('sleep.foot'), { badge: 'exp' }));
+  }
   if (exp && c.headTracking && s.caps.callControl) p.append(gesturesGroup(s));
   if (exp && c.caseSpeaker) {
     p.append(group(t('case.title'), [controlToggle('caseSounds', t('case.sounds'), t('case.sounds.sub'))], null, { badge: 'exp' }));
@@ -821,6 +916,29 @@ function onGesture(m) {
   }
 }
 
+// eqGroup: the three-band equalizer stored in the AirPods (newer firmware).
+// Bands run 0..100 with 50 flat; the UI shows them around zero.
+function eqGroup() {
+  const eq = (s) => s.device?.controls?.eq;
+  const send = (patch) => cmd('setEQ', { ...eq(S.state), ...patch });
+  const custom = (s) => aapReady(s) && !!eq(s)?.on;
+  const band = (k) => sliderRow(t('eq.' + k), slider({
+    key: 'eq.' + k, min: 0, max: 100, step: 1,
+    get: (s) => eq(s)?.[k], set: (v) => send({ [k]: v }), enabled: custom,
+    format: (v) => (v > 50 ? '+' : '') + (v - 50),
+  }));
+  const reset = btn(t('eq.reset'), () => send({ low: 50, mid: 50, high: 50 }), 'gray small');
+  bind((s) => reset.toggleAttribute('disabled', !custom(s)));
+  return group(t('eq.title'), [
+    h('div', { class: 'row col' }, segmented({
+      key: 'eq.on', full: true, options: [{ value: false, label: t('eq.default') }, { value: true, label: t('eq.custom') }],
+      get: (s) => !!eq(s)?.on, set: (v) => send({ on: v }), enabled: aapReady,
+    })),
+    band('low'), band('mid'), band('high'),
+    h('div', { class: 'row' }, h('div', { class: 'row-actions', style: 'flex:1;justify-content:flex-end' }, reset)),
+  ], t('eq.foot'), { badge: 'exp' });
+}
+
 function sliderRowSeg(title, seg) {
   return h('div', { class: 'row col' }, h('div', { class: 'title' }, title), seg);
 }
@@ -851,6 +969,8 @@ function pageAudio(p) {
   if (d && s.caps.aap && d.model.caps.personalizedVolume) {
     p.append(group(t('pv.title'), [controlToggle('personalizedVolume', t('pv.title'), t('pv.sub'))], t('pv.foot')));
   }
+  if (d && s.caps.aap && d.controls.eq) p.append(eqGroup());
+  if (d && d.hearingAidSettings && d.model.caps.hearingHealth) p.append(hearingAidGroup());
 
   // Spatial audio & head tracking
   const spatial = [row({ icon: 'globe', iconColor: 'var(--indigo)', title: t('spatial.t'), sub: t('spatial.d'), right: h('span', { class: 'st no', text: t('st.no') }) })];
@@ -969,8 +1089,16 @@ function pageBattery(p) {
   const s = S.state;
   p.append(h('p', { class: 'page-sub', text: t('battery.sub') }));
   if (!s.device) { p.append(noDevice()); return; }
-  p.append(group('', [h('div', { style: 'padding:22px 10px 20px' }, batteryRings(true))],
-    (s) => (s.device ? t('battery.source.' + (s.device.battery.source || 'none') + '.d') : '')));
+  p.append(group('', [h('div', { style: 'padding:22px 10px 20px' }, batteryRings(true))], (s) => {
+    if (!s.device) return '';
+    const b = s.device.battery;
+    const held = [b.left, b.right, b.case, b.single].some((x) => x && x.optimized);
+    return t('battery.source.' + (b.source || 'none') + '.d') + (held ? ' ' + t('battery.optimizedNow') : '');
+  }));
+  const dc = s.device.model.caps;
+  if (s.caps.aap && s.settings.experimental && (dc.case || dc.singleBattery || s.device.controls.chargeLimit != null)) {
+    p.append(group(t('battery.care'), [controlToggle('chargeLimit', t('battery.limit'), t('battery.limit.sub'))], null, { badge: 'exp' }));
+  }
   p.append(group(t('battery.notify'), [
     settingToggle('lowBattery', t('battery.low'), t('battery.low.sub')),
     sliderRow(t('battery.threshold'), slider({
@@ -1079,12 +1207,58 @@ function pageDevices(p) {
   sel.addEventListener('change', () => setSettings({ modelOverride: +sel.value }));
   bind((s) => { if (document.activeElement !== sel) sel.value = String(s.settings.modelOverride || 0); });
   p.append(group(t('devices.model'), [row({ title: t('devices.modelPick'), right: sel })], t('devices.model.foot')));
+  p.append(keysGroup(s));
 
-  const ld = s.settings.lastDevice;
+  const ld = seenDevice(s);
   if (ld) {
     const lb = ld.battery ? miniBattery({ model: { caps: {} }, ...ld.battery }) : '';
     p.append(group(t('devices.lastSeen'), [row({ icon: 'location', iconColor: 'var(--green)', title: ld.name, sub: t('lastSeen.sub', { time: dateTime(ld.seen) }) + (lb ? ' · ' + lb : '') })], t('lastSeen.foot')));
   }
+}
+
+// seenDevice: the remembered AirPods, when SyncPods has really seen them
+// (keys imported from another install come without a name or date).
+function seenDevice(s) {
+  const ld = s.settings.lastDevice;
+  return ld && ld.name && ld.seen > '2000' ? ld : null;
+}
+
+// keysGroup moves the AirPods' broadcast keys between SyncPods installs:
+// where the control channel works (Linux, Android) SyncPods reads them from
+// the AirPods; elsewhere (Windows) they give exact battery from broadcasts.
+function keysGroup(s) {
+  const rows = [];
+  const field = (attrs) => h('input', { class: 'input mono', spellcheck: 'false', autocomplete: 'off', style: 'flex:1;min-width:0', ...attrs });
+  const line = (title, sub, ...right) => h('div', { class: 'row col' },
+    h('div', { class: 'main' }, h('div', { class: 'title', text: title }), h('div', { class: 'sub', text: sub })),
+    h('div', { class: 'row-actions', style: 'flex-wrap:nowrap' }, ...right));
+  if (s.keyCode) {
+    const code = field({ readonly: true });
+    bind((s) => { code.value = s.keyCode || ''; });
+    code.addEventListener('focus', () => code.select());
+    rows.push(line(t('keys.export'), t('keys.export.sub'), code, btn(t('keys.copy'), async () => {
+      try {
+        await navigator.clipboard.writeText(code.value);
+        toast(t('keys.title'), t('keys.copied'));
+      } catch (e) {
+        // Android WebView often has no Clipboard API: copy the selection instead,
+        // and if even that is refused, leave the code selected for a long press.
+        code.focus();
+        code.select();
+        let copied = false;
+        try { copied = document.execCommand('copy'); } catch (e2) { /* not supported */ }
+        if (copied) toast(t('keys.title'), t('keys.copied'));
+      }
+    }, 'small')));
+  }
+  const input = field({ placeholder: 'SPK1-…' });
+  rows.push(line(t('keys.import'), t('keys.import.sub'), input, btn(t('keys.importBtn'), async () => {
+    if (await cmd('importKeys', { code: input.value })) {
+      input.value = '';
+      toast(t('keys.title'), t('keys.imported'));
+    }
+  }, 'small')));
+  return group(t('keys.title'), rows, t('keys.foot'), { badge: 'exp' });
 }
 
 function pageAbout(p) {
@@ -1294,11 +1468,15 @@ function updateSidebar() {
   $('#brand-sub').textContent = sub;
 }
 
+// Settings shown only once the AirPods report them (newer firmware).
+const REPORTED = ['eq', 'hangUpOnce', 'sleepDetection', 'chargeLimit', 'hearingAid'];
+
 function structureSig(s) {
   const d = s.device;
   return JSON.stringify([s.language, s.platform, s.caps, s.popupSupported, s.settings.experimental, !!s.audio,
-    s.adapter.present, s.adapter.powered, s.adapter.known, !!s.settings.lastDevice,
-    d && [d.address, d.model.productId, d.model.image, d.connected, d.aap === 'connected', d.headTracking, d.nearby]]);
+    s.adapter.present, s.adapter.powered, s.adapter.known, !!s.settings.lastDevice, !!s.keyCode,
+    d && [d.address, d.model.productId, d.model.image, d.connected, d.aap === 'connected', d.headTracking, d.nearby,
+      REPORTED.map((k) => d.controls?.[k] != null), !!d.transparency, !!d.hearingAidSettings, d.loudSoundReduction != null]]);
 }
 
 function renderPage(animate) {

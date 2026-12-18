@@ -104,8 +104,11 @@ type Engine struct {
 	dev           *Device
 	primaryLeft   *bool
 	irk           []byte
-	irkAddr       string
+	encKey        []byte // decrypts the exact levels in BLE broadcasts
+	irkAddr       string // the AirPods irk and encKey belong to
 	session       *aapSession
+	attS          *attSession
+	attMu         sync.Mutex // one ATT read-modify-write at a time
 	pause         pauseState
 	lowBat        map[string]bool
 	popup         *PopupInfo
@@ -153,6 +156,9 @@ func NewEngine(backend platform.Backend, store *SettingsStore, log *slog.Logger,
 	if ld := store.Get().LastDevice; ld != nil && ld.IRK != "" {
 		if k, err := hex.DecodeString(ld.IRK); err == nil && len(k) == 16 {
 			e.irk, e.irkAddr = k, ld.Address
+			if k, err := hex.DecodeString(ld.EncKey); err == nil && len(k) == 16 {
+				e.encKey = k
+			}
 		}
 	}
 	if on, err := backend.Autostart(); err == nil {
@@ -334,6 +340,7 @@ func (e *Engine) State() State {
 		Autostart:      e.autostart,
 		Nearby:         []Nearby{},
 		Classic:        []ClassicDevice{},
+		KeyCode:        st.LastDevice.KeyCode(),
 	}
 	if e.ui != nil {
 		s.Popup = e.ui.SupportsPopup()
@@ -423,6 +430,7 @@ func (e *Engine) handleEvent(ev platform.Event) {
 			e.endGesturesLocked()
 		}
 		e.applyWatchLocked()
+		e.startATTLocked()
 		e.mu.Unlock()
 		e.changed()
 	}
@@ -502,6 +510,22 @@ func (e *Engine) resolveModelLocked(productID uint16, name string, st Settings) 
 	return models.Unknown(0), "unknown"
 }
 
+// refineModelByNumberLocked identifies the model from the model number the
+// AirPods report when the product ID gave nothing better: a guess from the
+// name, or an ID SyncPods doesn't know.
+func (e *Engine) refineModelByNumberLocked(st Settings) {
+	d := e.dev
+	if d == nil || d.Info == nil || st.ModelOverride != 0 {
+		return
+	}
+	if d.Model.Known && d.ModelSource != "name" && d.ModelSource != "unknown" {
+		return
+	}
+	if m, ok := models.LookupNumber(d.Info.ModelNumber); ok {
+		d.Model, d.ModelSource = m, "number"
+	}
+}
+
 func (e *Engine) selectDeviceLocked(d platform.Device, st Settings) {
 	if e.dev != nil && e.dev.Connected && e.dev.Address != d.Address {
 		e.onDisconnectLocked()
@@ -535,7 +559,7 @@ func (e *Engine) selectDeviceLocked(d platform.Device, st Settings) {
 		}
 	}
 	if e.irkAddr != "" && e.irkAddr != d.Address {
-		e.irk, e.irkAddr = nil, ""
+		e.irk, e.encKey, e.irkAddr = nil, nil, ""
 	}
 	e.pause = pauseState{}
 	e.lowBat = map[string]bool{}
@@ -606,6 +630,9 @@ func (e *Engine) rememberLocked() {
 	}
 	if len(e.irk) == 16 && e.irkAddr == d.Address {
 		ld.IRK = hex.EncodeToString(e.irk)
+		if len(e.encKey) == 16 {
+			ld.EncKey = hex.EncodeToString(e.encKey)
+		}
 	}
 	e.enqueue(func() {
 		if err := e.store.Update(func(s *Settings) { s.LastDevice = ld }); err != nil {
@@ -641,6 +668,7 @@ func (e *Engine) stopAAPLocked() {
 		e.session.cancel()
 		e.session = nil
 	}
+	e.stopATTLocked()
 }
 
 func (e *Engine) runAAP(ctx context.Context, s *aapSession) {
@@ -726,10 +754,11 @@ func (e *Engine) onAAP(s *aapSession, ev aap.Event) {
 		d.AAP = AAPConnected
 		d.AAPError = ""
 		e.applyScanningLocked()
+		e.startATTLocked()
 	case aap.BatteryEvent:
 		b := unknownBattery()
 		for _, en := range ev.Entries {
-			part := BatteryPart{Level: en.Level, Charging: en.Status == aap.BatteryCharging, Available: en.Available()}
+			part := BatteryPart{Level: en.Level, Charging: en.Status.Charging(), Available: en.Available(), Optimized: en.Status == aap.BatteryOptimized}
 			switch en.Component {
 			case aap.ComponentLeft:
 				b.Left = part
@@ -750,12 +779,16 @@ func (e *Engine) onAAP(s *aapSession, ev aap.Event) {
 		e.updateEarLocked(earFromAAP(ev.Primary, ev.Secondary, e.primaryLeft))
 	case aap.ControlEvent:
 		applyControl(&d.Controls, ev.Value)
+	case aap.EQEvent:
+		eq := ev.EQ
+		d.Controls.EQ = &eq
 	case aap.InfoEvent:
 		info := ev.Info
 		d.Info = &info
 		if info.Name != "" {
 			d.Name = info.Name
 		}
+		e.refineModelByNumberLocked(e.store.Get())
 	case aap.ConversationEvent:
 		d.Speaking = ev.Level == 1 || ev.Level == 2
 		if e.store.Get().CADucking && e.backend.Volume() != nil {
@@ -773,8 +806,11 @@ func (e *Engine) onAAP(s *aapSession, ev aap.Event) {
 		e.onHeadSampleLocked(ev.Sample, now)
 	case aap.KeysEvent:
 		if len(ev.Keys.IRK) == 16 {
-			e.irk, e.irkAddr = ev.Keys.IRK, d.Address
-			e.log.Info("received proximity keys; BLE advertisements can now be matched exactly")
+			e.irk, e.encKey, e.irkAddr = ev.Keys.IRK, nil, d.Address
+			if len(ev.Keys.EncKey) == 16 {
+				e.encKey = ev.Keys.EncKey
+			}
+			e.log.Info("received proximity keys; BLE advertisements can now be matched exactly", "exactBattery", e.encKey != nil)
 			e.rememberLocked()
 		}
 		changed = false
@@ -849,6 +885,20 @@ func applyControl(c *Controls, v aap.ControlValue) {
 		c.SwipeDuration = ptr(int(v.Data[0]))
 	case aap.CtlInCaseTone:
 		c.CaseSounds = ptr(v.Bool())
+	case aap.CtlCallManagement:
+		if hangUp, ok := v.HangUpOnce(); ok {
+			c.HangUpOnce = ptr(hangUp)
+		}
+	case aap.CtlSleepDetection:
+		c.SleepDetection = ptr(v.Bool())
+	case aap.CtlDynamicEndOfCharge:
+		c.ChargeLimit = ptr(v.Bool())
+	case aap.CtlHearingAid:
+		c.HearingAid = ptr(v.Data[1] == aap.On)
+	case aap.CtlHearingAssist:
+		c.HearingAssist = ptr(v.Bool())
+	case aap.CtlAmplificationSwipe:
+		c.AmplificationSwipe = ptr(v.Bool())
 	}
 }
 
@@ -882,13 +932,15 @@ func (e *Engine) onAdvertisement(ad platform.Advertisement) {
 		e.modelSeen[msg.ProductID] = now
 	}
 
-	// Is this advertisement from our AirPods?
+	// Is this advertisement from our AirPods? The IRK decides when it
+	// belongs to them (keys imported for other AirPods don't count).
 	n.mine, n.resolved = false, false
-	if a, err := ble.ParseAddress(addr); err == nil && len(e.irk) == 16 && a.IsResolvable() {
+	keys := len(e.irk) == 16 && (e.dev == nil || e.dev.Address == "" || e.dev.Address == e.irkAddr)
+	if a, err := ble.ParseAddress(addr); err == nil && keys && a.IsResolvable() {
 		n.resolved = ble.ResolveRPA(e.irk, a)
 		n.mine = n.resolved
 	}
-	if !n.resolved && len(e.irk) != 16 && n.rssi >= float64(st.RSSIThreshold) {
+	if !n.resolved && !keys && n.rssi >= float64(st.RSSIThreshold) {
 		if e.dev == nil {
 			n.mine = true
 		} else {
@@ -969,6 +1021,20 @@ func (e *Engine) applyBLELocked(msg *ble.Proximity, n *nearbyEntry, now time.Tim
 			b.Left, b.Right, b.Case = partFromPod(msg.Left), partFromPod(msg.Right), partFromPod(msg.Case)
 		}
 		b.Source, b.Updated = "ble", now
+		// The AirPods' own key reveals 1% levels in the broadcast; only for
+		// broadcasts the IRK proved to be theirs.
+		if n.resolved && len(e.encKey) == 16 && !d.Model.Caps.SingleBattery {
+			if x, ok := msg.Decrypt(e.encKey); ok {
+				exact := func(p ble.Pod, coarse BatteryPart) BatteryPart {
+					if p.Known() {
+						return partFromPod(p)
+					}
+					return coarse
+				}
+				b.Left, b.Right, b.Case = exact(x.Left, b.Left), exact(x.Right, b.Right), exact(x.Case, b.Case)
+				b.Source = "ble-exact"
+			}
+		}
 		d.Battery = b
 		e.checkLowBatteryLocked()
 	}

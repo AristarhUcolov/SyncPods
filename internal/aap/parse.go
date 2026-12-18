@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"unicode"
@@ -66,7 +67,14 @@ const (
 	BatteryCharging     BatteryStatus = 0x01
 	BatteryDischarging  BatteryStatus = 0x02
 	BatteryDisconnected BatteryStatus = 0x04
+	BatteryOptimized    BatteryStatus = 0x05 // on the charger, held at a learned limit
 )
+
+// Charging reports whether the component is on the charger, including while
+// optimized charging holds it below 100%.
+func (s BatteryStatus) Charging() bool {
+	return s == BatteryCharging || s == BatteryOptimized
+}
 
 // BatteryEntry is one component of a battery notification.
 type BatteryEntry struct {
@@ -140,6 +148,18 @@ type ControlValue struct {
 
 // Bool decodes a boolean setting (0x01 = on).
 func (c ControlValue) Bool() bool { return c.Data[0] == On }
+
+// HangUpOnce decodes CtlCallManagement; ok is false for layouts SyncPods
+// does not know.
+func (c ControlValue) HangUpOnce() (hangUp, ok bool) {
+	switch c.Data[1] {
+	case CallPressHangsUp:
+		return true, true
+	case CallPressMutes:
+		return false, true
+	}
+	return false, false
+}
 
 // ParseControl decodes an OpControl payload: [id, v0, v1, v2, v3].
 func ParseControl(payload []byte) (ControlValue, error) {
@@ -311,4 +331,40 @@ func ParseStemPress(payload []byte) (StemPress, error) {
 		return StemPress{}, ErrShort
 	}
 	return StemPress{Type: payload[0], Bud: payload[1]}, nil
+}
+
+// EQMax is the top of each custom equalizer band; EQFlat leaves it unchanged.
+const (
+	EQMax  = 100
+	EQFlat = 50
+)
+
+// CustomEQ is the three-band equalizer of newer AirPods firmware. When On is
+// false the AirPods play their own tuning and keep the bands for later.
+type CustomEQ struct {
+	On   bool `json:"on"`
+	Low  int  `json:"low"`
+	Mid  int  `json:"mid"`
+	High int  `json:"high"`
+}
+
+// Valid reports whether every band is within 0..EQMax.
+func (e CustomEQ) Valid() bool {
+	in := func(v int) bool { return v >= 0 && v <= EQMax }
+	return in(e.Low) && in(e.Mid) && in(e.High)
+}
+
+// ParseCustomEQ decodes an OpCustomEQ payload:
+//
+//	length (2 bytes LE, 5), 0x01, state (0x01 off, 0x02 on), low, mid, high
+func ParseCustomEQ(payload []byte) (CustomEQ, error) {
+	if len(payload) < 7 {
+		return CustomEQ{}, ErrShort
+	}
+	state := payload[3]
+	eq := CustomEQ{On: state == eqOn, Low: int(payload[4]), Mid: int(payload[5]), High: int(payload[6])}
+	if (state != eqOn && state != eqOff) || !eq.Valid() {
+		return CustomEQ{}, fmt.Errorf("aap: invalid equalizer % x", payload[:7])
+	}
+	return eq, nil
 }

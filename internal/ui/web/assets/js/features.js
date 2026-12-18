@@ -22,8 +22,8 @@ const RAW = [
   ['battEach', 'battery', 'yes', 'yes', 'yes'],
   ['battCase', 'battery', 'yes', 'yes', 'yes'],
   ['battLow', 'battery', 'yes', 'yes', 'yes'],
-  ['battExact', 'battery', 'no', 'yes', 'exp'],
-  ['battOptimized', 'battery', 'no', 'no', 'no'],
+  ['battExact', 'battery', 'exp', 'yes', 'exp'],
+  ['battOptimized', 'battery', 'no', 'exp', 'exp'],
   ['battWidget', 'battery', 'yes', 'yes', 'yes'],
 
   ['rename', 'custom', 'no', 'yes', 'exp'],
@@ -42,6 +42,8 @@ const RAW = [
   ['autoResume', 'media', 'yes', 'yes', 'yes'],
   ['oneBud', 'media', 'native', 'native', 'native'],
   ['appleMusic', 'media', 'native', 'native', 'native'],
+  ['customEq', 'media', 'no', 'exp', 'exp'],
+  ['sleepDetect', 'media', 'no', 'exp', 'exp'],
 
   ['anc', 'noise', 'no', 'yes', 'exp'],
   ['transparency', 'noise', 'no', 'yes', 'exp'],
@@ -51,9 +53,10 @@ const RAW = [
   ['pv', 'noise', 'no', 'yes', 'exp'],
   ['lsr', 'noise', 'native', 'native', 'native'],
   ['hearingTest', 'noise', 'no', 'no', 'no'],
-  ['hearingAid', 'noise', 'no', 'planned', 'planned'],
+  ['hearingAid', 'noise', 'no', 'exp', 'no'],
   ['liveListen', 'noise', 'exp', 'exp', 'exp'],
-  ['convBoost', 'noise', 'no', 'planned', 'planned'],
+  ['convBoost', 'noise', 'no', 'exp', 'no'],
+  ['transpCustom', 'noise', 'no', 'exp', 'no'],
 
   ['spatial', 'spatial', 'no', 'no', 'no'],
   ['spatialPersonal', 'spatial', 'no', 'no', 'no'],
@@ -67,6 +70,7 @@ const RAW = [
   ['announceNotif', 'siri', 'no', 'exp', 'exp'],
 
   ['callsAnswer', 'calls', 'native', 'native', 'native'],
+  ['callPress', 'calls', 'no', 'exp', 'exp'],
   ['mic', 'calls', 'native', 'native', 'native'],
   ['micSide', 'calls', 'no', 'exp', 'exp'],
   ['callNoise', 'calls', 'native', 'native', 'native'],

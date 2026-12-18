@@ -51,6 +51,8 @@ type LastDevice struct {
 	// IRK lets SyncPods recognise these AirPods' rotating BLE addresses
 	// before the control channel is connected (hex encoded).
 	IRK string `json:"irk,omitempty"`
+	// EncKey decrypts the exact battery levels in their broadcasts (hex).
+	EncKey string `json:"encKey,omitempty"`
 }
 
 // DefaultSettings returns the defaults.

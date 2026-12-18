@@ -25,6 +25,13 @@ func TestParseModalias(t *testing.T) {
 	if _, ok := appleDID("bluetooth:v0075p0100d0200"); ok {
 		t.Fatal("Samsung reported as Apple")
 	}
+	// The adapter's own Device ID: BlueZ's default vs Apple's.
+	for in, want := range map[string]bool{"bluetooth:v004Cp0000d0000": true, "BLUETOOTH:V004CP0000D0000": true,
+		"usb:v1D6Bp0246d0548": false, "usb:v05ACp0001d0001": false, "": false} {
+		if appleDeviceID(in) != want {
+			t.Errorf("appleDeviceID(%q) = %v", in, !want)
+		}
+	}
 }
 
 func TestParseBDAddr(t *testing.T) {

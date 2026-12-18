@@ -118,6 +118,12 @@ type Caps struct {
 	// AudioShare: the system audio can play on two headphones at once; the
 	// backend is an AudioSharer.
 	AudioShare bool `json:"audioShare"`
+	// ATT: the backend is an ATTOpener (Transparency customization, hearing
+	// aid, Loud Sound Reduction).
+	ATT bool `json:"att"`
+	// ATTSetup names what is still missing before AirPods answer on the
+	// ATT channel ("device-id": the adapter must present Apple's Device ID).
+	ATTSetup string `json:"attSetup,omitempty"`
 }
 
 // MediaCommand is a remote control command for the active media player.
@@ -216,6 +222,13 @@ type AudioSharer interface {
 	Sharing() []string
 	StartSharing(ids []string) error
 	StopSharing() error
+}
+
+// ATTOpener opens the Attribute Protocol channel (L2CAP PSM 31 over
+// Bluetooth Classic) to a connected device. AirPods answer on it only when
+// the host's Device ID names Apple as the vendor.
+type ATTOpener interface {
+	OpenATT(ctx context.Context, address string) (aap.Transport, error)
 }
 
 // DemoController is implemented by the demo backend to simulate events.

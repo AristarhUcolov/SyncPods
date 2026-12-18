@@ -309,6 +309,15 @@ input[type="range"].center { --p: 50%; }
 }
 .input:focus { border-color: var(--accent); background: var(--card); }
 select.input { padding-right: 28px; }
+.input.mono { font-family: var(--mono); font-size: 12.5px; }
+code.mono { font-family: var(--mono); font-size: 12.5px; user-select: all; overflow-wrap: anywhere; }
+
+/* Hearing aid audiogram: dB HL per frequency, one line per ear. */
+.audiogram { display: grid; grid-template-columns: auto repeat(8, minmax(0, 1fr)); gap: 4px; align-items: center; }
+.audiogram .hz, .audiogram .ear { font-size: 11px; color: var(--text-2); text-align: center; }
+.audiogram .ear { padding-right: 4px; }
+.audiogram .input { width: 100%; padding: 6px 0; text-align: center; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.audiogram .input::-webkit-outer-spin-button, .audiogram .input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 
 .btn {
   all: unset;

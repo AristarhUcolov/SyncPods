@@ -40,6 +40,8 @@ type (
 	KeysEvent struct{ Keys ProximityKeys }
 	// StemEvent reports a stem press forwarded to the host.
 	StemEvent struct{ Press StemPress }
+	// EQEvent reports the custom equalizer.
+	EQEvent struct{ EQ CustomEQ }
 	// UnknownEvent is a packet SyncPods does not decode (logged for research).
 	UnknownEvent struct{ Packet Packet }
 )
@@ -53,6 +55,7 @@ func (ConversationEvent) aapEvent() {}
 func (HeadTrackingEvent) aapEvent() {}
 func (KeysEvent) aapEvent()         {}
 func (StemEvent) aapEvent()         {}
+func (EQEvent) aapEvent()           {}
 func (UnknownEvent) aapEvent()      {}
 
 // Client drives one AAP session.
@@ -188,6 +191,11 @@ func (c *Client) dispatch(raw []byte, handle func(Event)) {
 	case OpStemPress:
 		if p, err := ParseStemPress(pkt.Payload); err == nil {
 			handle(StemEvent{Press: p})
+			return
+		}
+	case OpCustomEQ:
+		if eq, err := ParseCustomEQ(pkt.Payload); err == nil {
+			handle(EQEvent{EQ: eq})
 			return
 		}
 	}

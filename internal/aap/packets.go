@@ -39,6 +39,7 @@ const (
 	OpProximityKeysResp Opcode = 0x0031
 	OpConversation      Opcode = 0x004B
 	OpSetFeatures       Opcode = 0x004D
+	OpCustomEQ          Opcode = 0x0063 // three-band equalizer (newer firmware)
 )
 
 func (o Opcode) String() string {
@@ -67,6 +68,8 @@ func (o Opcode) String() string {
 		return "conversation-awareness"
 	case OpSetFeatures:
 		return "set-features"
+	case OpCustomEQ:
+		return "custom-eq"
 	}
 	return fmt.Sprintf("op-%#04x", uint16(o))
 }
@@ -87,12 +90,18 @@ const (
 	CtlOneBudANC             ControlID = 0x1B // noise cancellation with one AirPod
 	CtlChimeVolume           ControlID = 0x1F // tone volume: 0..100
 	CtlVolumeSwipeInterval   ControlID = 0x23 // swipe duration: 0 default, 1 longer, 2 longest
+	CtlCallManagement        ControlID = 0x24 // [0x00, CallPress...]: what one press does in a call
 	CtlVolumeSwipe           ControlID = 0x25
 	CtlPersonalizedVolume    ControlID = 0x26 // adaptive volume
 	CtlConversationAwareness ControlID = 0x28 // community-verified
+	CtlHearingAid            ControlID = 0x2C // [enrolled, enabled], each On/Off
 	CtlAdaptiveStrength      ControlID = 0x2E // adaptive audio: 0 (less noise) .. 100 (more)
+	CtlAmplificationSwipe    ControlID = 0x2F // swipe to change the hearing aid's amplification
 	CtlInCaseTone            ControlID = 0x31 // charging case sounds
+	CtlHearingAssist         ControlID = 0x33 // turned on and off with the hearing aid
 	CtlAllowOffOption        ControlID = 0x34
+	CtlSleepDetection        ControlID = 0x35 // pause media when the wearer falls asleep
+	CtlDynamicEndOfCharge    ControlID = 0x3B // optimized charge limit
 )
 
 func (c ControlID) String() string {
@@ -115,18 +124,30 @@ func (c ControlID) String() string {
 		return "chime-volume"
 	case CtlVolumeSwipeInterval:
 		return "volume-swipe-interval"
+	case CtlCallManagement:
+		return "call-management"
 	case CtlVolumeSwipe:
 		return "volume-swipe"
 	case CtlPersonalizedVolume:
 		return "personalized-volume"
 	case CtlConversationAwareness:
 		return "conversation-awareness"
+	case CtlHearingAid:
+		return "hearing-aid"
+	case CtlAmplificationSwipe:
+		return "amplification-swipe"
+	case CtlHearingAssist:
+		return "hearing-assist"
 	case CtlAdaptiveStrength:
 		return "adaptive-strength"
 	case CtlInCaseTone:
 		return "in-case-tone"
 	case CtlAllowOffOption:
 		return "allow-off-option"
+	case CtlSleepDetection:
+		return "sleep-detection"
+	case CtlDynamicEndOfCharge:
+		return "dynamic-end-of-charge"
 	}
 	return fmt.Sprintf("control-%#02x", byte(c))
 }
@@ -257,6 +278,48 @@ func Control(id ControlID, values ...byte) []byte {
 // ControlBool builds a boolean settings packet.
 func ControlBool(id ControlID, on bool) []byte {
 	return Control(id, BoolByte(on))
+}
+
+// Call management layouts: the second byte of CtlCallManagement. Answering
+// a call is always a single press.
+const (
+	CallPressMutes   byte = 0x03 // press once to mute, twice to hang up (default)
+	CallPressHangsUp byte = 0x02 // press once to hang up, twice to mute
+)
+
+// SetCallManagement chooses whether a single press during a call hangs up
+// (and a double press mutes) or the other way round.
+func SetCallManagement(hangUpOnce bool) []byte {
+	v := CallPressMutes
+	if hangUpOnce {
+		v = CallPressHangsUp
+	}
+	return Control(CtlCallManagement, 0x00, v)
+}
+
+// SetHearingAid turns the hearing aid on or off: CtlHearingAid (marking the
+// AirPods enrolled, as there's no Apple hearing test here) followed by
+// CtlHearingAssist.
+func SetHearingAid(on bool) [][]byte {
+	return [][]byte{Control(CtlHearingAid, On, BoolByte(on)), ControlBool(CtlHearingAssist, on)}
+}
+
+// Custom equalizer states, as carried by OpCustomEQ.
+const (
+	eqOff byte = 0x01 // the AirPods' own tuning
+	eqOn  byte = 0x02 // the custom curve
+)
+
+// SetCustomEQ sends the three-band equalizer. Bands run 0..100, 50 is flat.
+func SetCustomEQ(eq CustomEQ) ([]byte, error) {
+	if !eq.Valid() {
+		return nil, fmt.Errorf("aap: equalizer bands must be 0..%d", EQMax)
+	}
+	state := eqOff
+	if eq.On {
+		state = eqOn
+	}
+	return packet(OpCustomEQ, 0x05, 0x00, 0x01, state, byte(eq.Low), byte(eq.Mid), byte(eq.High)), nil
 }
 
 // SetListeningMode switches the noise control mode.

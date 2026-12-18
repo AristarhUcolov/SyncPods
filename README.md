@@ -23,10 +23,12 @@ codebase in Go.
 ## Highlights
 
 - **Case pop-up**, like on an iPhone: open the case near your computer or phone and see both AirPods and the case.
-- **Battery** of each AirPod and the case in the tray, the app and notifications, with low-battery alerts; a home screen widget on Android.
+- **Battery** of each AirPod and the case in the tray, the app and notifications, with low-battery alerts; a home screen widget on Android. Exact to the percent, on Windows too once you enter your AirPods' key code from Linux or Android ([see below](#why-some-boxes-are-empty)).
 - **Ear detection**: music pauses when you take an AirPod out and resumes when you put it back.
 - **Noise control**: Off, Noise Cancellation, Transparency, Adaptive; Conversation Awareness, Personalized Volume, noise cancellation with one AirPod.\*
-- **Customization**: rename your AirPods, choose the modes press-and-hold cycles through, press speed, volume swipe, microphone side, case sounds, tone volume.\*
+- **Customization**: rename your AirPods, choose the modes press-and-hold cycles through, press speed, volume swipe, microphone side, a press to mute or hang up during calls, case sounds, tone volume.\*
+- **Recent firmware features**: the AirPods' own equalizer (bass, mids, treble), Optimized Charge Limit and sleep detection.\*
+- **Hearing** on Linux: Hearing Aid with your audiogram, customized Transparency (amplification, balance, tone, ambient noise reduction) and Conversation Boost.\*
 - **About**: exact battery, firmware, model and serial numbers.\*
 - **Audio**: volume and left/right balance, background sounds (noise, ocean, rain, stream), Live Listen (your computer's or phone's microphone in your AirPods), head tracking view.\*
 - **Announce**: new messages are read aloud while you wear your AirPods (Linux, Android); on Android also who is calling.
@@ -82,8 +84,8 @@ The same table is in the app (*Features*), with a note for each line.
 | Battery of each AirPod | ✅ | ✅ | ✅ |
 | Case battery | ✅ | ✅ | ✅ |
 | Low battery notifications | ✅ | ✅ | ✅ |
-| Exact percentage | ➖ | ✅ | 🧪 |
-| Optimized charging | ❌ | ❌ | ❌ |
+| Exact percentage | 🧪 | ✅ | 🧪 |
+| Optimized charging | ➖ | 🧪 | 🧪 |
 | Battery widget | ✅ | ✅ | ✅ |
 
 **Customization**
@@ -110,6 +112,8 @@ The same table is in the app (*Features*), with a note for each line.
 | Auto-resume when put back | ✅ | ✅ | ✅ |
 | Using one AirPod | 🔵 | 🔵 | 🔵 |
 | Apple Music | 🔵 | 🔵 | 🔵 |
+| Equalizer in the AirPods | ➖ | 🧪 | 🧪 |
+| Pause when falling asleep | ➖ | 🧪 | 🧪 |
 
 **Noise Control and Hearing**
 
@@ -123,9 +127,10 @@ The same table is in the app (*Features*), with a note for each line.
 | Personalized Volume | ➖ | ✅ | 🧪 |
 | Loud Sound Reduction | 🔵 | 🔵 | 🔵 |
 | Hearing Test | ❌ | ❌ | ❌ |
-| Hearing Aid | ➖ | 🗓️ | 🗓️ |
+| Hearing Aid | ➖ | 🧪 | ➖ |
 | Live Listen | 🧪 | 🧪 | 🧪 |
-| Conversation Boost | ➖ | 🗓️ | 🗓️ |
+| Conversation Boost | ➖ | 🧪 | ➖ |
+| Customized Transparency | ➖ | 🧪 | ➖ |
 
 **Spatial Audio**
 
@@ -151,6 +156,7 @@ The same table is in the app (*Features*), with a note for each line.
 | Feature | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
 | Answer and end calls | 🔵 | 🔵 | 🔵 |
+| Mute or hang up with a press | ➖ | 🧪 | 🧪 |
 | Microphone | 🔵 | 🔵 | 🔵 |
 | Choose the microphone: left, right or automatic | ➖ | 🧪 | 🧪 |
 | Noise reduction in calls | 🔵 | 🔵 | 🔵 |
@@ -211,8 +217,9 @@ The same table is in the app (*Features*), with a note for each line.
 
 ### Why some boxes are empty
 
-- **Windows** gives apps Bluetooth Low Energy and RFCOMM, but not Bluetooth Classic L2CAP, the channel AirPods use for their settings. Everything that comes from the AirPods' broadcasts works: battery, ear detection, auto-pause, the pop-up. Settings changed once on Linux, Android or an Apple device stay stored in the AirPods.
-- **Android** has no public API for that channel. SyncPods uses a hidden one, which some phones allow and many refuse (fixing that usually takes root). SyncPods tries and tells you plainly; everything else works either way.
+- **Windows** gives apps Bluetooth Low Energy and RFCOMM, but not Bluetooth Classic L2CAP, the channel AirPods use for their settings. Everything that comes from the AirPods' broadcasts works: battery, ear detection, auto-pause, the pop-up. Settings changed once on Linux, Android or an Apple device stay stored in the AirPods. The broadcasts carry the exact battery encrypted with your AirPods' keys, which only that channel hands out: copy the key code in SyncPods on Linux or Android (*Devices → AirPods Keys*) and enter it on Windows to get exact percentages there.
+- **Android** has no public API for that channel. SyncPods uses a hidden one. Without root it opens on Android 17, on Pixel phones with the March 2026 update of Android 16 and the latest Google Play system update, and on OnePlus, OPPO and realme phones with Android 16; older versions usually need root. SyncPods tries and tells you plainly; everything else works either way.
+- **Hearing Aid, customized Transparency and Conversation Boost** are shared by the AirPods only with Apple devices. On Linux the computer can present itself as one: add `DeviceID = bluetooth:004C:0000:0000` to the `[General]` section of `/etc/bluetooth/main.conf` and restart Bluetooth (SyncPods shows this hint when it is needed). Other Bluetooth devices may then also see the computer as an Apple device, and AirPods may disconnect now and then in this mode; remove the line to undo. On Android it takes root hooks, which SyncPods doesn't use.
 - **Apple only**: features that live in iCloud, iOS or Apple's servers (Apple Account pairing, automatic switching, Find My, Siri, Health, firmware updates, Live Translation, Apple's spatial audio) do not exist outside Apple devices. No app can bring them.
 
 ## Sound quality

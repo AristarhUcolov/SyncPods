@@ -28,6 +28,8 @@ type State struct {
 	// Gestures is true while SyncPods listens for head gestures (a call is
 	// ringing, or the user is trying them out).
 	Gestures *GestureState `json:"gestures,omitempty"`
+	// KeyCode carries the AirPods' broadcast keys to another install.
+	KeyCode string `json:"keyCode,omitempty"`
 }
 
 // AdapterState describes the Bluetooth adapter.
@@ -68,6 +70,10 @@ type Device struct {
 	HeadTracking bool            `json:"headTracking"`
 	Speaking     bool            `json:"speaking"`
 	Resolved     bool            `json:"resolved"`
+	// Read over ATT (Linux with Apple's Device ID); nil until then.
+	Transparency       *TransparencyView `json:"transparency,omitempty"`
+	HearingAidSettings *HearingAidView   `json:"hearingAidSettings,omitempty"`
+	LoudSoundReduction *bool             `json:"loudSoundReduction,omitempty"`
 }
 
 // BatteryPart is the battery of one component.
@@ -75,6 +81,9 @@ type BatteryPart struct {
 	Level     int  `json:"level"`
 	Charging  bool `json:"charging"`
 	Available bool `json:"available"`
+	// Optimized: on the charger, but optimized charging holds the level
+	// below 100% for now.
+	Optimized bool `json:"optimized,omitempty"`
 }
 
 // Battery holds all battery levels of a device.
@@ -136,6 +145,41 @@ type Controls struct {
 	ToneVolume            *int     `json:"toneVolume,omitempty"`    // 0..100
 	SwipeDuration         *int     `json:"swipeDuration,omitempty"` // 0 default, 1 longer, 2 longest
 	CaseSounds            *bool    `json:"caseSounds,omitempty"`
+	HangUpOnce            *bool    `json:"hangUpOnce,omitempty"`     // a single press ends a call (and two mute)
+	SleepDetection        *bool    `json:"sleepDetection,omitempty"` // pause media when falling asleep
+	ChargeLimit           *bool    `json:"chargeLimit,omitempty"`    // optimized charge limit
+	// EQ is the custom equalizer, set only once the AirPods report one
+	// (newer firmware).
+	EQ *aap.CustomEQ `json:"eq,omitempty"`
+	// Hearing aid switches (AAP); its settings travel over ATT.
+	HearingAid         *bool `json:"hearingAid,omitempty"`
+	HearingAssist      *bool `json:"hearingAssist,omitempty"`
+	AmplificationSwipe *bool `json:"amplificationSwipe,omitempty"`
+}
+
+// Adjustments are the sliders Apple shows for Transparency customization
+// and the hearing aid, folded from the per-ear values the AirPods keep.
+type Adjustments struct {
+	Amplification     float64 `json:"amplification"`  // -1..1
+	Balance           float64 `json:"balance"`        // -1 left .. 1 right
+	Tone              float64 `json:"tone"`           // -1 darker .. 1 brighter
+	NoiseReduction    float64 `json:"noiseReduction"` // 0..1
+	ConversationBoost bool    `json:"conversationBoost"`
+}
+
+// TransparencyView is the Transparency customization (ATT).
+type TransparencyView struct {
+	Enabled bool `json:"enabled"`
+	Adjustments
+}
+
+// HearingAidView is the hearing aid's audiogram and adjustments (ATT).
+type HearingAidView struct {
+	Adjustments
+	OwnVoice float64 `json:"ownVoice"`
+	// Left and Right are the hearing loss in dB HL at att.AudiogramHz.
+	Left  [8]float64 `json:"left"`
+	Right [8]float64 `json:"right"`
 }
 
 // Nearby is an Apple audio device seen via BLE.

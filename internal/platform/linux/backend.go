@@ -14,6 +14,7 @@ import (
 	"github.com/godbus/dbus/v5"
 
 	"github.com/AristarhUcolov/SyncPods/internal/aap"
+	"github.com/AristarhUcolov/SyncPods/internal/att"
 	"github.com/AristarhUcolov/SyncPods/internal/platform"
 )
 
@@ -48,6 +49,7 @@ type Backend struct {
 	conn     *dbus.Conn                 // system bus, while Run is connected
 	paths    map[string]dbus.ObjectPath // device address -> BlueZ object path
 	adapter  dbus.ObjectPath            // adapter in use
+	appleID  bool                       // the adapter presents Apple's Device ID
 }
 
 // New creates the Linux backend. Buses are connected lazily.
@@ -98,7 +100,15 @@ func (b *Backend) Caps() platform.Caps {
 		Announce:       true,
 		AnnounceSetup:  setupIf(!b.announce.available(), "tts"),
 		AudioShare:     b.audio.pactl != "",
+		ATT:            true,
+		ATTSetup:       setupIf(!b.hasAppleID(), "device-id"),
 	}
+}
+
+func (b *Backend) hasAppleID() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.appleID
 }
 
 func setupIf(missing bool, what string) string {
@@ -158,6 +168,15 @@ func (b *Backend) scanWanted() bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.wantScan
+}
+
+// OpenATT opens the ATT L2CAP channel (PSM 31) to a connected device.
+func (b *Backend) OpenATT(ctx context.Context, address string) (aap.Transport, error) {
+	c, err := dialL2CAP(ctx, address, att.PSM, 8*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 // OpenAAP opens the AAP L2CAP channel (PSM 0x1001) to a connected device.

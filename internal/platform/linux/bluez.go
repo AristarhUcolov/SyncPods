@@ -444,10 +444,16 @@ func (w *watcher) updateAdapter() {
 			a.Name = vString(p, "Name")
 		}
 	}
+	apple := path != "" && appleDeviceID(vString(w.adapters[path], "Modalias"))
 	w.b.mu.Lock()
 	w.b.adapter = path
+	changed := w.b.appleID != apple
+	w.b.appleID = apple
 	w.b.mu.Unlock()
 	w.b.sendAdapter(w.ctx, w.events, a)
+	if changed {
+		w.send(platform.CapsChanged{})
+	}
 }
 
 // applyScan starts or stops our BLE discovery session to match what the

@@ -30,6 +30,9 @@ const productID = 0x2024
 
 var demoIRK = []byte{0x1f, 0x6c, 0x2b, 0x9a, 0x55, 0x03, 0xe1, 0x7d, 0x42, 0xb8, 0x0c, 0x91, 0x6e, 0x27, 0xd4, 0x38}
 
+// demoEncKey encrypts the exact levels in the simulated broadcasts.
+var demoEncKey = []byte{0xa4, 0x19, 0x7c, 0x02, 0xd8, 0x5e, 0x33, 0xb1, 0x60, 0x0f, 0xe9, 0x4a, 0x87, 0x2d, 0xc5, 0x16}
+
 // Backend implements platform.Backend with a simulated device.
 type Backend struct {
 	log *slog.Logger
@@ -74,7 +77,7 @@ func (b *Backend) Name() string { return "demo" }
 func (b *Backend) Caps() platform.Caps {
 	return platform.Caps{AAP: true, BLE: true, Media: true, Volume: true, Balance: true,
 		ConnectControl: true, Notifications: true, Autostart: true, Demo: true,
-		Announce: true, AnnounceCalls: true, CallControl: true, AudioShare: true}
+		Announce: true, AnnounceCalls: true, CallControl: true, AudioShare: true, ATT: true}
 }
 
 func (b *Backend) emit(ev platform.Event) {
@@ -163,6 +166,7 @@ func (b *Backend) Disconnect(ctx context.Context, address string) error {
 	b.connected = false
 	b.mu.Unlock()
 	b.dev.closeSession()
+	b.dev.closeATTSession()
 	b.emit(b.classic())
 	return nil
 }
@@ -361,7 +365,8 @@ type device struct {
 	name     string
 	mode     aap.ListeningMode
 	cycle    byte
-	controls map[aap.ControlID]byte
+	controls map[aap.ControlID][4]byte
+	eq       aap.CustomEQ
 	left     int
 	right    int
 	caseLvl  int
@@ -370,6 +375,10 @@ type device struct {
 	rightEar aap.EarState
 	lidCount byte
 	session  *session
+	// ATT channel (Transparency customization, hearing aid, Loud Sound
+	// Reduction).
+	att       *attSession
+	attValues map[uint16][]byte
 }
 
 func newDevice() *device {
@@ -377,22 +386,30 @@ func newDevice() *device {
 		name:  "AirPods Pro",
 		mode:  aap.ModeANC,
 		cycle: aap.MaskFromModes([]aap.ListeningMode{aap.ModeTransparency, aap.ModeANC, aap.ModeAdaptive}),
-		controls: map[aap.ControlID]byte{
-			aap.CtlConversationAwareness: aap.On,
-			aap.CtlPersonalizedVolume:    aap.Off,
-			aap.CtlOneBudANC:             aap.Off,
-			aap.CtlVolumeSwipe:           aap.On,
-			aap.CtlEarDetection:          aap.On,
-			aap.CtlAdaptiveStrength:      50,
-			aap.CtlPressSpeed:            0,
-			aap.CtlPressHoldDuration:     0,
-			aap.CtlAllowOffOption:        aap.On,
-			aap.CtlMicMode:               0,
-			aap.CtlChimeVolume:           80,
-			aap.CtlVolumeSwipeInterval:   0,
-			aap.CtlInCaseTone:            aap.On,
+		controls: map[aap.ControlID][4]byte{
+			aap.CtlConversationAwareness: {aap.On},
+			aap.CtlPersonalizedVolume:    {aap.Off},
+			aap.CtlOneBudANC:             {aap.Off},
+			aap.CtlVolumeSwipe:           {aap.On},
+			aap.CtlEarDetection:          {aap.On},
+			aap.CtlAdaptiveStrength:      {50},
+			aap.CtlPressSpeed:            {0},
+			aap.CtlPressHoldDuration:     {0},
+			aap.CtlAllowOffOption:        {aap.On},
+			aap.CtlMicMode:               {0},
+			aap.CtlChimeVolume:           {80},
+			aap.CtlVolumeSwipeInterval:   {0},
+			aap.CtlInCaseTone:            {aap.On},
+			aap.CtlCallManagement:        {0x00, aap.CallPressMutes},
+			aap.CtlSleepDetection:        {aap.On},
+			aap.CtlDynamicEndOfCharge:    {aap.On},
+			aap.CtlHearingAid:            {aap.On, aap.Off},
+			aap.CtlHearingAssist:         {aap.Off},
+			aap.CtlAmplificationSwipe:    {aap.On},
 		},
-		left: 92, right: 87, caseLvl: 64, caseChg: true,
+		eq:        aap.CustomEQ{On: true, Low: 60, Mid: 50, High: 55},
+		attValues: demoATTValues(),
+		left:      92, right: 87, caseLvl: 64, caseChg: true,
 		leftEar: aap.InEar, rightEar: aap.InEar,
 	}
 }
@@ -475,7 +492,7 @@ func (d *device) drain() {
 
 func (d *device) conversation() {
 	d.mu.Lock()
-	on := d.controls[aap.CtlConversationAwareness] == aap.On
+	on := d.controls[aap.CtlConversationAwareness][0] == aap.On
 	d.mu.Unlock()
 	if !on {
 		return
@@ -546,7 +563,21 @@ func (d *device) advertisement() []byte {
 	}
 	msg := []byte{0x07, 0x19, 0x01, byte(productID & 0xFF), byte(productID >> 8), status,
 		nib(d.left) | nib(d.right)<<4, nib(d.caseLvl) | flags<<4, d.lidCount, 0x00, 0x05}
-	return append(msg, make([]byte, 16)...)
+	// Exact levels, encrypted as real AirPods do: broadcasting pod, other
+	// pod, case; bit 7 = charging.
+	level := func(v int, charging bool) byte {
+		if charging {
+			return byte(v) | 0x80
+		}
+		return byte(v)
+	}
+	plain := make([]byte, aes.BlockSize)
+	plain[1], plain[2], plain[3] = level(d.left, flags&0x01 != 0), level(d.right, flags&0x02 != 0), level(d.caseLvl, d.caseChg)
+	enc := make([]byte, aes.BlockSize)
+	if block, err := aes.NewCipher(demoEncKey); err == nil {
+		block.Encrypt(enc, plain)
+	}
+	return append(msg, enc...)
 }
 
 func strangerAdvertisement() []byte {
@@ -652,7 +683,10 @@ func (s *session) handle(p []byte) {
 			aap.Control(aap.CtlListeningModeCycle, d.cycle),
 		}
 		for id, v := range d.controls {
-			pkts = append(pkts, aap.Control(id, v))
+			pkts = append(pkts, aap.Control(id, v[:]...))
+		}
+		if eq, err := aap.SetCustomEQ(d.eq); err == nil {
+			pkts = append(pkts, eq) // reports use the same layout
 		}
 		pkts = append(pkts, d.infoPacketLocked())
 		d.mu.Unlock()
@@ -660,8 +694,10 @@ func (s *session) handle(p []byte) {
 			s.push(q)
 		}
 	case aap.OpProximityKeysReq:
-		resp := []byte{0x04, 0x00, 0x04, 0x00, 0x31, 0x00, 0x01, 0x01, 0x00, 0x10, 0x00}
-		s.push(append(resp, demoIRK...))
+		resp := []byte{0x04, 0x00, 0x04, 0x00, 0x31, 0x00, 0x02, 0x01, 0x00, 0x10, 0x00}
+		resp = append(resp, demoIRK...)
+		resp = append(resp, 0x04, 0x00, 0x10, 0x00)
+		s.push(append(resp, demoEncKey...))
 	case aap.OpControl:
 		cv, err := aap.ParseControl(pkt.Payload)
 		if err != nil {
@@ -674,10 +710,21 @@ func (s *session) handle(p []byte) {
 		case aap.CtlListeningModeCycle:
 			d.cycle = cv.Data[0]
 		default:
-			d.controls[cv.ID] = cv.Data[0]
+			d.controls[cv.ID] = cv.Data
 		}
 		d.mu.Unlock()
 		s.push(aap.Control(cv.ID, cv.Data[:]...))
+	case aap.OpCustomEQ:
+		eq, err := aap.ParseCustomEQ(pkt.Payload)
+		if err != nil {
+			return
+		}
+		d.mu.Lock()
+		d.eq = eq
+		d.mu.Unlock()
+		if p, err := aap.SetCustomEQ(eq); err == nil {
+			s.push(p)
+		}
 	case aap.OpRename:
 		if len(pkt.Payload) >= 3 {
 			n := int(pkt.Payload[1])

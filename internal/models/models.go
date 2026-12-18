@@ -37,6 +37,9 @@ type Caps struct {
 	// CaseSpeaker: the charging case has a speaker (Find My sounds and
 	// charging chimes).
 	CaseSpeaker bool `json:"caseSpeaker"`
+	// SleepDetection: the AirPods can pause media when the wearer falls
+	// asleep (2025 firmware).
+	SleepDetection bool `json:"sleepDetection"`
 }
 
 // Model is one entry of the device database.
@@ -57,16 +60,17 @@ type Model struct {
 
 var (
 	capsAirPods12 = Caps{EarDetection: true, Case: true, DoubleTap: true}
-	capsAirPods34 = Caps{EarDetection: true, Case: true, PressControls: true, HeadTracking: true}
+	capsAirPods3  = Caps{EarDetection: true, Case: true, PressControls: true, HeadTracking: true}
+	capsAirPods4  = func() Caps { c := capsAirPods3; c.SleepDetection = true; return c }()
 	capsAirPods4A = Caps{ANC: true, Transparency: true, Adaptive: true, ConversationAwareness: true,
 		PersonalizedVolume: true, LoudSoundReduction: true, EarDetection: true, Case: true,
-		PressControls: true, HeadTracking: true, CaseSpeaker: true}
+		PressControls: true, HeadTracking: true, CaseSpeaker: true, SleepDetection: true}
 	capsPro1 = Caps{ANC: true, Transparency: true, OneBudANC: true, EarDetection: true, Case: true,
 		PressControls: true, HeadTracking: true}
 	capsPro2 = Caps{ANC: true, Transparency: true, Adaptive: true, ConversationAwareness: true,
 		PersonalizedVolume: true, LoudSoundReduction: true, OneBudANC: true, VolumeSwipe: true,
 		EarDetection: true, Case: true, PressControls: true, HeadTracking: true, HearingHealth: true,
-		CaseSpeaker: true}
+		CaseSpeaker: true, SleepDetection: true}
 	capsPro3 = func() Caps { c := capsPro2; c.HeartRate = true; return c }()
 	capsMax  = Caps{ANC: true, Transparency: true, SingleBattery: true, EarDetection: true,
 		HeadTracking: true, DigitalCrown: true}
@@ -75,8 +79,8 @@ var (
 var database = []Model{
 	{ProductID: 0x2002, Name: "AirPods", Family: "airpods", Image: "airpods", Caps: capsAirPods12, Verified: true},
 	{ProductID: 0x200F, Name: "AirPods (2nd gen)", Family: "airpods", Image: "airpods", Caps: capsAirPods12, Verified: true},
-	{ProductID: 0x2013, Name: "AirPods (3rd gen)", Family: "airpods", Image: "airpods3", Caps: capsAirPods34, Verified: true},
-	{ProductID: 0x2019, Name: "AirPods 4", Family: "airpods", Image: "airpods3", Caps: capsAirPods34},
+	{ProductID: 0x2013, Name: "AirPods (3rd gen)", Family: "airpods", Image: "airpods3", Caps: capsAirPods3, Verified: true},
+	{ProductID: 0x2019, Name: "AirPods 4", Family: "airpods", Image: "airpods3", Caps: capsAirPods4},
 	{ProductID: 0x201B, Name: "AirPods 4 (ANC)", Family: "airpods", Image: "airpods3", Caps: capsAirPods4A},
 	{ProductID: 0x200E, Name: "AirPods Pro", Family: "airpods-pro", Image: "airpods-pro", Caps: capsPro1, Verified: true},
 	{ProductID: 0x2014, Name: "AirPods Pro 2", Family: "airpods-pro", Image: "airpods-pro", Caps: capsPro2, Verified: true},
@@ -109,6 +113,32 @@ var byID = func() map[uint16]Model {
 	}
 	return m
 }()
+
+// numbers maps the model numbers printed on each earbud (and reported over
+// AAP, e.g. "A2084") to product IDs, after Apple's "Identify your AirPods"
+// page and the LibrePods device list.
+var numbers = map[string]uint16{
+	"A1523": 0x2002, "A1722": 0x2002, // AirPods
+	"A2032": 0x200F, "A2031": 0x200F, // AirPods (2nd gen)
+	"A2565": 0x2013, "A2564": 0x2013, // AirPods (3rd gen)
+	"A3053": 0x2019, "A3050": 0x2019, "A3054": 0x2019, // AirPods 4
+	"A3056": 0x201B, "A3055": 0x201B, "A3057": 0x201B, // AirPods 4 (ANC)
+	"A2084": 0x200E, "A2083": 0x200E, // AirPods Pro
+	"A2931": 0x2014, "A2699": 0x2014, "A2698": 0x2014, // AirPods Pro 2
+	"A3047": 0x2024, "A3048": 0x2024, "A3049": 0x2024, // AirPods Pro 2 (USB-C)
+	"A3063": 0x2027, "A3064": 0x2027, "A3065": 0x2027, // AirPods Pro 3
+	"A2096": 0x200A, // AirPods Max
+	"A3184": 0x201F, // AirPods Max (USB-C)
+}
+
+// LookupNumber returns the model for a model number such as "A2084".
+func LookupNumber(number string) (Model, bool) {
+	id, ok := numbers[strings.ToUpper(strings.TrimSpace(number))]
+	if !ok {
+		return Model{}, false
+	}
+	return Lookup(id)
+}
 
 // Lookup returns the model for a product ID.
 func Lookup(productID uint16) (Model, bool) {

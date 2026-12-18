@@ -342,3 +342,10 @@ func stripMarkup(s string) string {
 	}
 	return html.UnescapeString(markupRe.ReplaceAllString(s, ""))
 }
+
+// appleDeviceID reports whether an adapter's Modalias carries Apple's
+// Device ID, set with "DeviceID = bluetooth:004C:0000:0000" in
+// /etc/bluetooth/main.conf. AirPods only answer such hosts on ATT.
+func appleDeviceID(modalias string) bool {
+	return strings.HasPrefix(strings.ToLower(modalias), "bluetooth:v004c")
+}

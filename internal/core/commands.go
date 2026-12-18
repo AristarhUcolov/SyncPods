@@ -88,6 +88,9 @@ var boolControls = map[string]aap.ControlID{
 	"earDetection":          aap.CtlEarDetection,
 	"allowOff":              aap.CtlAllowOffOption,
 	"caseSounds":            aap.CtlInCaseTone,
+	"sleepDetection":        aap.CtlSleepDetection,
+	"chargeLimit":           aap.CtlDynamicEndOfCharge,
+	"amplificationSwipe":    aap.CtlAmplificationSwipe,
 }
 
 var levelControls = map[string]struct {
@@ -146,6 +149,13 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 		if err := decode(args, &a); err != nil {
 			return err
 		}
+		if a.Control == "hangUpOnce" {
+			var on bool
+			if err := json.Unmarshal(a.Value, &on); err != nil {
+				return cmdErr("invalid", "value must be a boolean")
+			}
+			return e.sendControl(aap.SetCallManagement(on), func(c *Controls) { c.HangUpOnce = ptr(on) })
+		}
 		if id, ok := boolControls[a.Control]; ok {
 			var on bool
 			if err := json.Unmarshal(a.Value, &on); err != nil {
@@ -165,6 +175,62 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 			})
 		}
 		return cmdErr("invalid", "unknown control %q", a.Control)
+
+	case "setTransparency":
+		var v TransparencyView
+		if err := decode(args, &v); err != nil {
+			return err
+		}
+		return e.setTransparency(ctx, v)
+
+	case "setLoudSoundReduction":
+		var a struct {
+			On bool `json:"on"`
+		}
+		if err := decode(args, &a); err != nil {
+			return err
+		}
+		return e.setLoudSoundReduction(ctx, a.On)
+
+	case "setHearingAid":
+		var a struct {
+			On bool `json:"on"`
+		}
+		if err := decode(args, &a); err != nil {
+			return err
+		}
+		return e.setHearingAid(ctx, a.On)
+
+	case "setHearingAidSettings":
+		var v HearingAidView
+		if err := decode(args, &v); err != nil {
+			return err
+		}
+		return e.setHearingAidSettings(ctx, v)
+
+	case "importKeys":
+		var a struct {
+			Code string `json:"code"`
+		}
+		if err := decode(args, &a); err != nil {
+			return err
+		}
+		k, err := ParseKeyCode(a.Code)
+		if err != nil {
+			return cmdErr("keys-invalid", "%v", err)
+		}
+		return e.importKeys(k)
+
+	case "setEQ":
+		var eq aap.CustomEQ
+		if err := decode(args, &eq); err != nil {
+			return err
+		}
+		pkt, err := aap.SetCustomEQ(eq)
+		if err != nil {
+			return cmdErr("invalid", "%v", err)
+		}
+		return e.sendControl(pkt, func(c *Controls) { c.EQ = &eq })
 
 	case "rename":
 		var a struct {
@@ -562,6 +628,7 @@ func (e *Engine) PatchSettings(patch []byte) (Settings, error) {
 		if e.dev.ModelSource == "unknown" && pid != 0 {
 			e.dev.Model, e.dev.ModelSource = models.LookupOrUnknown(pid), "ble"
 		}
+		e.refineModelByNumberLocked(st)
 	}
 	if st.PreferredDevice != before.PreferredDevice {
 		if c, ok := e.classic[st.PreferredDevice]; ok && c.Connected {

@@ -35,6 +35,14 @@ func TestEncodeControl(t *testing.T) {
 		{"notifications", RequestNotifications(), "040004000f00ffffffff"},
 		{"features", SetFeatures(0xFF), "040004004d00ff00000000000000"},
 		{"keys", RequestProximityKeys(), "0400040030000500"},
+		{"calls default", SetCallManagement(false), "040004000900" + "2400030000"},
+		{"calls flipped", SetCallManagement(true), "040004000900" + "2400020000"},
+		{"sleep", ControlBool(CtlSleepDetection, true), "040004000900" + "3501000000"},
+		{"charge limit off", ControlBool(CtlDynamicEndOfCharge, false), "040004000900" + "3b02000000"},
+		{"hearing aid on", SetHearingAid(true)[0], "040004000900" + "2c01010000"},
+		{"hearing assist on", SetHearingAid(true)[1], "040004000900" + "3301000000"},
+		{"hearing aid off", SetHearingAid(false)[0], "040004000900" + "2c01020000"},
+		{"hearing assist off", SetHearingAid(false)[1], "040004000900" + "3302000000"},
 		{"handshake", Handshake(), "00000400010002000000000000000000"},
 	}
 	for _, c := range cases {
@@ -100,6 +108,60 @@ func TestParseBattery(t *testing.T) {
 	}
 	if _, err := ParseBattery(h(t, "02020164")); err == nil {
 		t.Error("short battery accepted")
+	}
+	// Optimized charging (status 5) still counts as charging.
+	entries, err = ParseBattery(h(t, "01"+"0401500501"))
+	if err != nil || len(entries) != 1 || entries[0].Status != BatteryOptimized || !entries[0].Status.Charging() || !entries[0].Available() {
+		t.Errorf("optimized = %+v, %v", entries, err)
+	}
+	if BatteryDischarging.Charging() || BatteryDisconnected.Charging() {
+		t.Error("discharging counted as charging")
+	}
+}
+
+func TestCallManagement(t *testing.T) {
+	for _, c := range []struct {
+		data       [4]byte
+		hangUp, ok bool
+	}{
+		{[4]byte{0x00, 0x03}, false, true},
+		{[4]byte{0x00, 0x02}, true, true},
+		{[4]byte{0x00, 0x00}, false, false},
+	} {
+		hangUp, ok := ControlValue{ID: CtlCallManagement, Data: c.data}.HangUpOnce()
+		if hangUp != c.hangUp || ok != c.ok {
+			t.Errorf("% x: got %v,%v want %v,%v", c.data, hangUp, ok, c.hangUp, c.ok)
+		}
+	}
+}
+
+func TestCustomEQ(t *testing.T) {
+	p, err := SetCustomEQ(CustomEQ{On: true, Low: 65, Mid: 50, High: 70})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := hex.EncodeToString(p), "040004006300"+"0500"+"01"+"02"+"413246"; got != want {
+		t.Fatalf("got %s want %s", got, want)
+	}
+	pkt, ok := Decode(p)
+	if !ok || pkt.Opcode != OpCustomEQ {
+		t.Fatal("decode")
+	}
+	eq, err := ParseCustomEQ(pkt.Payload)
+	if err != nil || eq != (CustomEQ{On: true, Low: 65, Mid: 50, High: 70}) {
+		t.Fatalf("parse = %+v, %v", eq, err)
+	}
+	off, _ := SetCustomEQ(CustomEQ{Low: 50, Mid: 50, High: 50})
+	if got := hex.EncodeToString(off[6:]); got != "05000101323232" {
+		t.Errorf("off = %s", got)
+	}
+	if _, err := SetCustomEQ(CustomEQ{Low: 101}); err == nil {
+		t.Error("band above 100 accepted")
+	}
+	for _, bad := range []string{"050001023232", "05000103323232", "050001026e3232"} {
+		if _, err := ParseCustomEQ(h(t, bad)); err == nil {
+			t.Errorf("%s accepted", bad)
+		}
 	}
 }
 
