@@ -14,7 +14,7 @@ version=${VERSION:-}
 if [ -z "$version" ]; then
     version=$(git describe --tags --abbrev=0 2>/dev/null || true)
     version=${version#v}
-    [ -n "$version" ] || version=1.0.0
+    [ -n "$version" ] || version=1.1.0
 fi
 
 mkdir -p dist

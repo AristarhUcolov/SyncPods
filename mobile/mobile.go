@@ -30,7 +30,7 @@ import (
 )
 
 // version is set at build time with -ldflags "-X ...mobile.version=...".
-var version = "1.0.0"
+var version = "1.1.0"
 
 // Host is implemented by the Android app. Its methods are called from Go
 // goroutines, never from the Android main thread.
