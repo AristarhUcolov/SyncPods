@@ -417,6 +417,7 @@ html[data-theme="dark"] .badge.green { color: var(--green); }
 .ring .pct { font-weight: 650; font-size: 15px; font-variant-numeric: tabular-nums; }
 .ring.unknown .pct { color: var(--text-3); }
 .ring .lbl { font-size: 11.5px; color: var(--text-2); margin-top: -5px; }
+.ring .tl { font-size: 11.5px; color: var(--text-2); margin-top: -5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rings.big .ring-box { width: 88px; height: 88px; }
 .rings.big .part-ico { width: 32px; height: 32px; }
 .rings.big .pct { font-size: 18px; }
@@ -600,6 +601,49 @@ html[data-theme="dark"] .st.exp { color: #ffb340; }
 .sheet .actions .btn { flex: 1; padding: 10px 12px; border-radius: 12px; font-size: 14px; }
 
 /* ------------------------------------------------------------------ narrow (Android, small windows) */
+
+/* Battery history. The series colors are the first three slots of a
+   categorical palette checked for color vision deficiency on both cards
+   (#ffffff, #1c1c1e); in light mode two are below 3:1, so the chart always
+   has a legend, the tooltip and a table view. */
+:root { --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; }
+html[data-theme="dark"] { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="auto"] { --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; }
+}
+.hist { padding: 14px 16px 12px; }
+.hist-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.hist-legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 12px 2px 0; font-size: 12px; color: var(--text-2); }
+.hist-legend .key { display: inline-flex; align-items: center; gap: 6px; }
+.hist-legend i, .hist-tip i { display: inline-block; width: 14px; height: 2px; border-radius: 1px; flex: none; }
+.hist-wrap { position: relative; margin-top: 8px; }
+.hist-plot { outline: none; border-radius: 8px; touch-action: pan-y; }
+.hist-plot:focus-visible { box-shadow: 0 0 0 2px var(--accent); }
+.hist-plot svg { display: block; width: 100%; height: auto; }
+.hist-plot .grid { stroke: var(--sep); stroke-width: 1; shape-rendering: crispEdges; }
+.hist-plot .ytick, .hist-plot .xtick { fill: var(--text-2); font-size: 11px; font-variant-numeric: tabular-nums; }
+.hist-plot .ytick { text-anchor: end; }
+.hist-plot .xtick { text-anchor: middle; }
+.hist-plot .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.hist-plot .dot { stroke: var(--card); stroke-width: 2; }
+.hist-plot .cross { stroke: var(--text-3); stroke-width: 1; }
+.hist-tip {
+  position: absolute; top: 4px; z-index: 2; pointer-events: none;
+  min-width: 112px; padding: 8px 10px; border-radius: 10px;
+  background: var(--card); border: 0.5px solid var(--sep); box-shadow: var(--shadow-lg);
+  font-size: 12px;
+}
+.hist-tip .when { color: var(--text-2); margin-bottom: 4px; }
+.hist-tip .v { display: flex; align-items: center; gap: 7px; line-height: 1.6; }
+.hist-tip b { font-variant-numeric: tabular-nums; min-width: 38px; }
+.hist-tip span { color: var(--text-2); }
+.hist .chg { color: var(--text-2); font-weight: 400; }
+.hist .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.hist-empty { margin: 0; padding: 16px 2px 6px; color: var(--text-2); font-size: 13px; }
+.hist-table { max-height: 300px; overflow: auto; margin-top: 10px; }
+.hist-table table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.hist-table th { position: sticky; top: 0; background: var(--card); text-align: left; font-weight: 600; color: var(--text-2); padding: 6px 4px; }
+.hist-table td { padding: 6px 4px; border-top: 0.5px solid var(--sep); }
 
 @media (max-width: 760px) {
   .app { grid-template-columns: 1fr; }

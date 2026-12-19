@@ -33,7 +33,7 @@ Battery, ear detection, noise control and the case pop-up, in an iPhone-style ap
 
 <p align="center">
   <img src="docs/screenshots/en/noise.png" width="49%" alt="Noise control in the light theme">
-  <img src="docs/screenshots/en/battery.png" width="49%" alt="Battery page">
+  <img src="docs/screenshots/en/battery.png" width="49%" alt="Battery page with the battery history">
 </p>
 
 On an iPhone, AirPods show their battery when you open the case, pause the
@@ -45,9 +45,9 @@ codebase in Go.
 ### Highlights
 
 - **Case pop-up**, like on an iPhone: open the case near your computer or phone and see both AirPods and the case.
-- **Battery** of each AirPod and the case in the tray, the app and notifications, with low-battery alerts; a home screen widget on Android. Exact to the percent, on Windows too once you enter your AirPods' key code from Linux or Android ([see below](#why-some-boxes-are-empty)).
+- **Battery** of each AirPod and the case in the tray, the app and notifications, with low-battery alerts, a chart of the last day or week and about how long they'll last; a home screen widget on Android, a line for waybar or polybar on Linux ([how to set it up](docs/BUILD.md#status-bars)). Exact to the percent, on Windows too once you enter your AirPods' key code from Linux or Android ([see below](#why-some-boxes-are-empty)).
 - **Ear detection**: music pauses when you take an AirPod out and resumes when you put it back.
-- **Noise control**: Off, Noise Cancellation, Transparency, Adaptive; Conversation Awareness, Personalized Volume, noise cancellation with one AirPod.\*
+- **Noise control**: Off, Noise Cancellation, Transparency, Adaptive, also from the tray, and on Android from the notification and a Quick Settings tile; Conversation Awareness, Personalized Volume, noise cancellation with one AirPod.\*
 - **Customization**: rename your AirPods, choose the modes press-and-hold cycles through, press speed, volume swipe, microphone side, a press to mute or hang up during calls, case sounds, tone volume.\*
 - **Recent firmware features**: the AirPods' own equalizer (bass, mids, treble), Optimized Charge Limit and sleep detection.\*
 - **Hearing** on Linux: Hearing Aid with your audiogram, customized Transparency (amplification, balance, tone, ambient noise reduction) and Conversation Boost.\*
@@ -118,6 +118,7 @@ The same table is in the app (*Features*), with a note for each line.
 | Exact percentage | 🧪 | ✅ | 🧪 |
 | Optimized charging | ➖ | 🧪 | 🧪 |
 | Battery widget | ✅ | ✅ | ✅ |
+| Battery history and time left | ✅ | ✅ | ✅ |
 
 **Customization**
 
@@ -153,6 +154,7 @@ The same table is in the app (*Features*), with a note for each line.
 | Active Noise Cancellation | ➖ | ✅ | 🧪 |
 | Transparency mode | ➖ | ✅ | 🧪 |
 | Adaptive Audio | ➖ | ✅ | 🧪 |
+| Noise control without opening the app | ➖ | ✅ | 🧪 |
 | Conversation Awareness | ➖ | ✅ | 🧪 |
 | Noise cancellation with one AirPod | ➖ | ✅ | 🧪 |
 | Personalized Volume | ➖ | ✅ | 🧪 |
@@ -273,7 +275,8 @@ SyncPods never touches the audio stream, so it adds no delay and no loss. Qualit
 ### Privacy and security
 
 - No account, no telemetry, no ads. SyncPods goes online only when you click a link or press *Check* in *Settings → About SyncPods → Updates*.
-- The interface is served on `127.0.0.1` only, behind a new random token at every launch: other programs and other computers can't use it.
+- The interface is served on `127.0.0.1` only, behind a new random token at every launch that is kept in your settings folder: other computers and other users can't use it.
+- The battery history stays on your device and is kept for a week.
 - All of it is open source: read it, build it, check it.
 
 ### How it works
@@ -320,7 +323,7 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 
 <p align="center">
   <img src="docs/screenshots/ru/noise.png" width="49%" alt="Управление шумом в светлой теме">
-  <img src="docs/screenshots/ru/battery.png" width="49%" alt="Страница аккумулятора">
+  <img src="docs/screenshots/ru/battery.png" width="49%" alt="Страница аккумулятора с историей заряда">
 </p>
 
 На iPhone AirPods показывают заряд при открытии кейса, ставят музыку на
@@ -332,9 +335,9 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 ### Возможности
 
 - **Окно при открытии кейса**, как на iPhone: откройте кейс рядом с компьютером или телефоном и увидите оба наушника и кейс.
-- **Заряд** каждого наушника и кейса — в трее, в приложении и в уведомлениях, с предупреждением о низком заряде; на Android — виджет на главном экране. С точностью до процента, и на Windows тоже — если ввести там код ключей AirPods из Linux или Android ([подробнее ниже](#почему-не-всё-работает-везде)).
+- **Заряд** каждого наушника и кейса — в трее, в приложении и в уведомлениях, с предупреждением о низком заряде, графиком за сутки или неделю и примерным временем работы; на Android — виджет на главном экране, на Linux — строка для waybar или polybar ([как настроить](docs/BUILD.md#панели-состояния)). С точностью до процента, и на Windows тоже — если ввести там код ключей AirPods из Linux или Android ([подробнее ниже](#почему-не-всё-работает-везде)).
 - **Датчики уха**: музыка встаёт на паузу, когда вы вынимаете наушник, и продолжается, когда вставляете его обратно.
-- **Управление шумом**: «Выкл.», «Шумоподавление», «Прозрачность», «Адаптивный»; адаптация к разговору, персонализированная громкость, шумоподавление с одним наушником.\*
+- **Управление шумом**: «Выкл.», «Шумоподавление», «Прозрачность», «Адаптивный» — в том числе из трея, а на Android из уведомления и плитки в быстрых настройках; адаптация к разговору, персонализированная громкость, шумоподавление с одним наушником.\*
 - **Настройка**: переименование AirPods, выбор режимов для нажатия и удержания, скорость нажатия, громкость свайпом, выбор микрофона, выключение микрофона или завершение звонка нажатием, звуки кейса, громкость сигналов.\*
 - **Возможности свежей прошивки**: собственный эквалайзер AirPods (низкие, средние, высокие), оптимизированный предел зарядки и распознавание сна.\*
 - **Слух** на Linux: слуховой аппарат по вашей аудиограмме, своя настройка прозрачности (усиление, баланс, тон, подавление окружающего шума) и усиление разговора.\*
@@ -405,6 +408,7 @@ SyncPods показывает только те настройки, которы
 | Точный процент | 🧪 | ✅ | 🧪 |
 | Оптимизированная зарядка | ➖ | 🧪 | 🧪 |
 | Виджет заряда | ✅ | ✅ | ✅ |
+| История заряда и оставшееся время | ✅ | ✅ | ✅ |
 
 **Настройка**
 
@@ -440,6 +444,7 @@ SyncPods показывает только те настройки, которы
 | Активное шумоподавление | ➖ | ✅ | 🧪 |
 | Режим прозрачности | ➖ | ✅ | 🧪 |
 | Адаптивный звук | ➖ | ✅ | 🧪 |
+| Режимы шума без открытия приложения | ➖ | ✅ | 🧪 |
 | Адаптация к разговору | ➖ | ✅ | 🧪 |
 | Шумоподавление с одним наушником | ➖ | ✅ | 🧪 |
 | Персонализированная громкость | ➖ | ✅ | 🧪 |
@@ -560,7 +565,8 @@ SyncPods не трогает аудиопоток, поэтому не доба�
 ### Приватность и безопасность
 
 - Без аккаунта, телеметрии и рекламы. SyncPods выходит в интернет, только когда вы нажимаете на ссылку или на «Проверить» в *Настройки → О SyncPods → Обновления*.
-- Интерфейс доступен только на `127.0.0.1` и защищён новым случайным токеном при каждом запуске: другие программы и другие компьютеры им воспользоваться не могут.
+- Интерфейс доступен только на `127.0.0.1` и защищён новым случайным токеном при каждом запуске, который хранится в вашей папке настроек: другие компьютеры и другие пользователи им воспользоваться не могут.
+- История заряда хранится только на вашем устройстве, неделю.
 - Весь код открыт: читайте, собирайте, проверяйте.
 
 ### Как это устроено

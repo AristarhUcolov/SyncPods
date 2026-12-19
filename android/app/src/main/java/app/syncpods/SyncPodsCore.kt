@@ -46,6 +46,9 @@ object SyncPodsCore {
         Mobile.stop()
     }
 
+    /** The core runs in this process (the last status in Prefs may be older). */
+    val running: Boolean get() = monitor != null
+
     /** The authenticated UI address, or "" while the core is not running. */
     fun pageUrl(): String = Mobile.pageURL()
 

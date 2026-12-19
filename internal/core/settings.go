@@ -129,6 +129,14 @@ func NewSettingsStore(dir string) *SettingsStore {
 	return st
 }
 
+// Dir returns the settings folder ("" when settings live in memory only).
+func (st *SettingsStore) Dir() string {
+	if st.path == "" {
+		return ""
+	}
+	return filepath.Dir(st.path)
+}
+
 // Get returns a copy of the settings.
 func (st *SettingsStore) Get() Settings {
 	st.mu.Lock()

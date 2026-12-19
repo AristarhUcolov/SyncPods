@@ -146,6 +146,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/meta", s.auth(s.meta))
 	mux.HandleFunc("GET /api/popup", s.auth(s.popup))
 	mux.HandleFunc("GET /api/update", s.auth(s.checkUpdate))
+	mux.HandleFunc("GET /api/history", s.auth(s.history))
 	mux.HandleFunc("GET /api/events", s.auth(s.events))
 	mux.HandleFunc("POST /api/command", s.auth(s.command))
 	mux.HandleFunc("POST /api/settings", s.auth(s.settings))
@@ -307,6 +308,11 @@ func (s *Server) popup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.eng.Popup())
 }
 
+// history returns the battery history of the active device.
+func (s *Server) history(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, s.eng.History())
+}
+
 // updateClient fetches release information from GitHub.
 var updateClient = &http.Client{Timeout: 20 * time.Second}
 
@@ -389,7 +395,12 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 	fl.Flush()
 
+	// A status bar (syncpods -status -follow) listens passively: it isn't an
+	// open window, so it mustn't keep audio polling or head tracking running.
 	sub := s.eng.Subscribe()
+	if r.URL.Query().Get("passive") == "1" {
+		sub = s.eng.SubscribePassive()
+	}
 	defer s.eng.Unsubscribe(sub)
 	heartbeat := time.NewTicker(15 * time.Second)
 	defer heartbeat.Stop()

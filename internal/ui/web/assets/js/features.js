@@ -25,6 +25,7 @@ const RAW = [
   ['battExact', 'battery', 'exp', 'yes', 'exp'],
   ['battOptimized', 'battery', 'no', 'exp', 'exp'],
   ['battWidget', 'battery', 'yes', 'yes', 'yes'],
+  ['battHistory', 'battery', 'yes', 'yes', 'yes'],
 
   ['rename', 'custom', 'no', 'yes', 'exp'],
   ['pressHold', 'custom', 'native', 'native', 'native'],
@@ -48,6 +49,7 @@ const RAW = [
   ['anc', 'noise', 'no', 'yes', 'exp'],
   ['transparency', 'noise', 'no', 'yes', 'exp'],
   ['adaptive', 'noise', 'no', 'yes', 'exp'],
+  ['noiseQuick', 'noise', 'no', 'yes', 'exp'],
   ['ca', 'noise', 'no', 'yes', 'exp'],
   ['oneBudAnc', 'noise', 'no', 'yes', 'exp'],
   ['pv', 'noise', 'no', 'yes', 'exp'],

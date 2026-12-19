@@ -444,8 +444,14 @@ function ring(part, label) {
       `<div class="glyph">${art.partGlyph(part)}</div><div class="bolt">${art.icon('bolt')}</div>`,
   });
   const pct = h('div', { class: 'pct', text: '—' });
-  el.append(box, pct, h('div', { class: 'lbl', text: label }));
+  const tl = h('div', { class: 'tl', hidden: true, title: t('timeLeft.hint') });
+  el.append(box, pct, h('div', { class: 'lbl', text: label }), tl);
   const bar = box.querySelector('.bar');
+  // Time left at the usual pace (big rings only), in minutes.
+  el.setTimeLeft = (min) => {
+    tl.hidden = !min;
+    tl.textContent = min ? '≈ ' + fmtMinutes(min) : '';
+  };
   el.update = (p) => {
     const known = !!(p && p.available && p.level >= 0);
     el.classList.toggle('unknown', !known);
@@ -481,7 +487,10 @@ function batteryRings(big, getBattery) {
       }));
     }
     const b = getBattery ? getBattery(s) : d.battery;
-    wrap.querySelectorAll('.ring').forEach((r) => r.update(b[r.dataset.part]));
+    wrap.querySelectorAll('.ring').forEach((r) => {
+      r.update(b[r.dataset.part]);
+      if (big) r.setTimeLeft(d.timeLeft?.[r.dataset.part]);
+    });
   });
   return wrap;
 }
@@ -1134,6 +1143,7 @@ function pageBattery(p) {
     const held = [b.left, b.right, b.case, b.single].some((x) => x && x.optimized);
     return t('battery.source.' + (b.source || 'none') + '.d') + (held ? ' ' + t('battery.optimizedNow') : '');
   }));
+  p.append(historyGroup());
   const dc = s.device.model.caps;
   if (s.caps.aap && s.settings.experimental && (dc.case || dc.singleBattery || s.device.controls.chargeLimit != null)) {
     p.append(group(t('battery.care'), [controlToggle('chargeLimit', t('battery.limit'), t('battery.limit.sub'))], null, { badge: 'exp' }));
@@ -1151,6 +1161,228 @@ function pageBattery(p) {
     row({ icon: 'bolt', iconColor: 'var(--green)', title: t('battery.tip1.t'), sub: t('battery.tip1.d') }),
     row({ icon: 'info', iconColor: '#8e8e93', title: t('battery.tip2.t'), sub: t('battery.tip2.d') }),
   ]));
+}
+
+// ---------------------------------------------------------------------------
+// Battery history
+
+// History samples are [time, left, right, case, single, flags]; levels are
+// -1 when unknown and flag bit (idx - 1) means that part was charging. The
+// colors are categorical slots checked for color vision deficiency on both
+// themes' cards (see app.css).
+const HIST_SERIES = [
+  { idx: 1, part: 'left', color: 'var(--series-1)' },
+  { idx: 2, part: 'right', color: 'var(--series-2)' },
+  { idx: 3, part: 'case', color: 'var(--series-3)' },
+  { idx: 4, part: 'single', color: 'var(--series-1)' },
+];
+
+function fmtMinutes(min) {
+  const hh = Math.floor(min / 60);
+  const mm = min % 60;
+  if (!hh) return t('time.m', { m: mm });
+  return mm ? t('time.hm', { h: hh, m: mm }) : t('time.h', { h: hh });
+}
+
+function fmtHistTime(sec, range) {
+  const d = new Date(sec * 1000);
+  return range === 'week'
+    ? d.toLocaleString(S.lang, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleTimeString(S.lang, { hour: 'numeric', minute: '2-digit' });
+}
+
+// histTicks: every six hours for a day, the middle of each day for a week.
+function histTicks(t0, t1, range) {
+  const out = [];
+  const d = new Date(t0 * 1000);
+  if (range === 'week') {
+    d.setHours(12, 0, 0, 0);
+    if (d.getTime() / 1000 < t0) d.setDate(d.getDate() + 1);
+    for (; d.getTime() / 1000 <= t1; d.setDate(d.getDate() + 1)) {
+      out.push({ t: d.getTime() / 1000, label: d.toLocaleDateString(S.lang, { weekday: 'short' }) });
+    }
+  } else {
+    d.setMinutes(0, 0, 0);
+    while (d.getTime() / 1000 < t0 || d.getHours() % 6) d.setHours(d.getHours() + 1);
+    for (; d.getTime() / 1000 <= t1; d.setHours(d.getHours() + 6)) {
+      out.push({ t: d.getTime() / 1000, label: d.toLocaleTimeString(S.lang, { hour: 'numeric', minute: '2-digit' }) });
+    }
+  }
+  return out;
+}
+
+const escXML = (v) => String(v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const charged = (s, se) => (s[5] & (1 << (se.idx - 1))) !== 0;
+function histValue(s, se) {
+  if (s[se.idx] < 0) return h('span', { text: '—', 'aria-label': t('history.unknown') });
+  return h('span', {}, s[se.idx] + '%', charged(s, se) ? h('span', { class: 'chg', title: t('history.charging') }, h('span', { 'aria-hidden': 'true', text: ' ⚡\uFE0E' }), h('span', { class: 'sr', text: ' ' + t('history.charging') })) : null);
+}
+
+// historyGroup charts each AirPod's battery (and the case's) over the last
+// day or week. Lines break where SyncPods didn't see the AirPods. Pointer,
+// touch or the arrow keys show every value at a moment; the table view lists
+// the same values for screen readers and anyone who prefers numbers.
+function historyGroup() {
+  let data = null;
+  let range = S.histRange || 'day';
+  let showTable = false;
+  let model = null; // the drawn chart, for the pointer
+  let focus = -1; // sample under the crosshair
+
+  const plot = h('div', { class: 'hist-plot', tabindex: '0', role: 'group', 'aria-label': t('history.aria') });
+  const tip = h('div', { class: 'hist-tip', hidden: true, 'aria-live': 'polite' });
+  const wrap = h('div', { class: 'hist-wrap' }, plot, tip);
+  const legend = h('div', { class: 'hist-legend' });
+  const table = h('div', { class: 'hist-table', hidden: true });
+  const empty = h('p', { class: 'hist-empty', text: t('history.empty'), hidden: true });
+  const tableBtn = btn(t('history.table'), () => { showTable = !showTable; draw(); }, 'gray small');
+  const seg = segmented({
+    key: 'histRange', label: t('history.title'),
+    options: [{ value: 'day', label: t('history.day') }, { value: 'week', label: t('history.week') }],
+    get: () => range,
+    set: (v) => { range = S.histRange = v; focus = -1; draw(); return true; },
+  });
+  const body = h('div', { class: 'hist' }, h('div', { class: 'hist-bar' }, seg, tableBtn), legend, wrap, table, empty);
+
+  async function load() {
+    try { data = await api('/api/history'); } catch { return; }
+    draw();
+  }
+
+  function draw() {
+    if (!data) return;
+    const span = range === 'week' ? 7 * 86400 : 86400;
+    const t1 = Math.floor(Date.now() / 1000);
+    const t0 = t1 - span;
+    const gap = data.gap || 900;
+    const pts = data.samples.filter((s) => s[0] >= t0 && s[0] <= t1);
+    const single = pts.some((s) => s[4] >= 0) && !pts.some((s) => s[1] >= 0 || s[2] >= 0);
+    const series = HIST_SERIES.filter((se) => (se.part === 'single') === single && pts.some((s) => s[se.idx] >= 0));
+    const any = series.length > 0;
+    empty.hidden = any;
+    tableBtn.hidden = !any;
+    legend.hidden = !any || series.length < 2;
+    wrap.hidden = !any || showTable;
+    table.hidden = !any || !showTable;
+    tableBtn.lastChild.textContent = showTable ? t('history.chart') : t('history.table');
+    model = null;
+    if (!any) return;
+    legend.replaceChildren(...series.map((se) => h('span', { class: 'key' }, h('i', { style: 'background:' + se.color }), t('part.' + se.part))));
+    if (showTable) { drawTable(pts, series); return; }
+
+    const W = Math.max(260, Math.round(plot.clientWidth || 600));
+    const H = 196;
+    const L = 42, R = 14, T = 12, B = 26;
+    const x = (tt) => L + ((tt - t0) / span) * (W - L - R);
+    const y = (v) => T + ((100 - v) / 100) * (H - T - B);
+    let svg = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true">`;
+    for (const v of [0, 50, 100]) {
+      svg += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text class="ytick" x="${L - 8}" y="${y(v) + 4}">${v}%</text>`;
+    }
+    for (const tk of histTicks(t0, t1, range)) {
+      const tx = x(tk.t);
+      if (tx > L + 16 && tx < W - R - 16) svg += `<text class="xtick" x="${tx.toFixed(1)}" y="${H - 6}">${escXML(tk.label)}</text>`;
+    }
+    for (const se of series) {
+      const segs = [];
+      let cur = [];
+      pts.forEach((s, i) => {
+        if (s[se.idx] < 0 || (i > 0 && s[0] - pts[i - 1][0] > gap)) { if (cur.length) segs.push(cur); cur = []; }
+        if (s[se.idx] >= 0) cur.push(x(s[0]).toFixed(1) + ' ' + y(s[se.idx]).toFixed(1));
+      });
+      if (cur.length) segs.push(cur);
+      for (const sg of segs) {
+        if (sg.length > 1) svg += `<path class="line" d="M${sg.join('L')}" style="stroke:${se.color}"/>`;
+      }
+      // Lone samples (a glance at the open case) and the latest value are dots.
+      for (const sg of segs) {
+        if (sg.length === 1) { const [cx, cy] = sg[0].split(' '); svg += `<circle class="dot" cx="${cx}" cy="${cy}" r="4" style="fill:${se.color}"/>`; }
+      }
+      let last = null;
+      for (let i = pts.length - 1; i >= 0 && !last; i--) if (pts[i][se.idx] >= 0) last = pts[i];
+      if (last && t1 - last[0] <= gap) svg += `<circle class="dot" cx="${x(last[0]).toFixed(1)}" cy="${y(last[se.idx]).toFixed(1)}" r="4" style="fill:${se.color}"/>`;
+    }
+    svg += `<line class="cross" x1="0" x2="0" y1="${T}" y2="${H - B}" visibility="hidden"/></svg>`;
+    plot.innerHTML = svg;
+    model = { pts, series, x, W, L, R, t0, span, gap };
+    if (focus >= pts.length) focus = -1;
+    showFocus();
+  }
+
+  function drawTable(pts, series) {
+    // The last sample of every hour (day) or six hours (week), newest first.
+    const bucket = range === 'week' ? 6 * 3600 : 3600;
+    const rows = new Map();
+    for (const s of pts) rows.set(Math.floor(s[0] / bucket), s);
+    const head = h('tr', {}, h('th', { text: t('history.time') }), ...series.map((se) => h('th', { text: t('part.' + se.part) })));
+    const trs = [...rows.values()].reverse().map((s) => h('tr', {}, h('td', { text: fmtHistTime(s[0], range) }), ...series.map((se) => h('td', {}, histValue(s, se)))));
+    table.replaceChildren(h('table', {}, h('thead', {}, head), h('tbody', {}, ...trs)));
+  }
+
+  function nearest(clientX) {
+    const r = plot.getBoundingClientRect();
+    const px = ((clientX - r.left) * model.W) / r.width;
+    const tt = model.t0 + ((px - model.L) / (model.W - model.L - model.R)) * model.span;
+    const p = model.pts;
+    let lo = 0, hi = p.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (p[mid][0] < tt) lo = mid + 1; else hi = mid; }
+    if (lo > 0 && Math.abs(p[lo - 1][0] - tt) < Math.abs(p[lo][0] - tt)) lo--;
+    // Snap to the nearest sample, but not across a long stretch without any.
+    return Math.abs(p[lo][0] - tt) <= Math.max(model.gap, model.span * 0.04) ? lo : -1;
+  }
+
+  function showFocus() {
+    const line = plot.querySelector('.cross');
+    if (!model || focus < 0 || !line) {
+      tip.hidden = true;
+      if (line) line.setAttribute('visibility', 'hidden');
+      return;
+    }
+    const s = model.pts[focus];
+    const cx = model.x(s[0]);
+    line.setAttribute('x1', cx);
+    line.setAttribute('x2', cx);
+    line.setAttribute('visibility', 'visible');
+    tip.replaceChildren(h('div', { class: 'when', text: fmtHistTime(s[0], range) }),
+      ...model.series.map((se) => h('div', { class: 'v' }, h('i', { style: 'background:' + se.color }), h('b', {}, histValue(s, se)), h('span', { text: t('part.' + se.part) }))));
+    tip.hidden = false;
+    const w = plot.getBoundingClientRect().width;
+    const at = (cx * w) / model.W;
+    const tw = tip.offsetWidth;
+    tip.style.left = Math.max(0, Math.min(at + 12 + tw > w ? at - tw - 12 : at + 12, w - tw)) + 'px';
+  }
+
+  const point = (e) => { if (model && model.pts.length) { focus = nearest(e.clientX); showFocus(); } };
+  plot.addEventListener('pointermove', point);
+  plot.addEventListener('pointerdown', point);
+  plot.addEventListener('pointerleave', () => { focus = -1; showFocus(); });
+  plot.addEventListener('focus', () => { if (model && focus < 0 && model.pts.length) { focus = model.pts.length - 1; showFocus(); } });
+  plot.addEventListener('blur', () => { focus = -1; showFocus(); });
+  plot.addEventListener('keydown', (e) => {
+    if (!model || !model.pts.length) return;
+    const n = model.pts.length;
+    if (e.key === 'ArrowLeft') focus = focus < 0 ? n - 1 : Math.max(0, focus - 1);
+    else if (e.key === 'ArrowRight') focus = focus < 0 ? n - 1 : Math.min(n - 1, focus + 1);
+    else if (e.key === 'Home') focus = 0;
+    else if (e.key === 'End') focus = n - 1;
+    else if (e.key === 'Escape') focus = -1;
+    else return;
+    e.preventDefault();
+    showFocus();
+  });
+
+  let pending = 0;
+  const ro = new ResizeObserver(() => {
+    cancelAnimationFrame(pending);
+    pending = requestAnimationFrame(() => { if (body.isConnected && !showTable) draw(); });
+  });
+  ro.observe(wrap);
+  const timer = setInterval(() => {
+    if (!body.isConnected) { clearInterval(timer); ro.disconnect(); return; }
+    load();
+  }, 60000);
+  load();
+  return group(t('history.title'), [body], t('history.foot'));
 }
 
 function signalBars(rssi) {

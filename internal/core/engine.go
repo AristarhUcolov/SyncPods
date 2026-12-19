@@ -129,6 +129,10 @@ type Engine struct {
 
 	// duck is only touched by the action goroutine.
 	duck duckState
+
+	// Battery history (history.go).
+	hist     *batteryHistory
+	histCalc time.Time
 }
 
 // NewEngine creates the engine. Call Run to start it.
@@ -152,6 +156,7 @@ func NewEngine(backend platform.Backend, store *SettingsStore, log *slog.Logger,
 		lowBat:    map[string]bool{},
 		subs:      map[*Subscription]struct{}{},
 		spoken:    map[string]spokenEntry{},
+		hist:      loadHistory(store.Dir()),
 	}
 	if ld := store.Get().LastDevice; ld != nil && ld.IRK != "" {
 		if k, err := hex.DecodeString(ld.IRK); err == nil && len(k) == 16 {
@@ -221,6 +226,7 @@ func (e *Engine) Run(ctx context.Context) error {
 			e.mu.Lock()
 			e.stopAAPLocked()
 			e.rememberLocked()
+			e.saveHistoryLocked(time.Now(), true)
 			e.mu.Unlock()
 			e.restoreDuck()
 			return nil
@@ -1285,6 +1291,12 @@ func batterySummary(lang string, b Battery, m models.Model) string {
 	return strings.Join(parts, " · ")
 }
 
+// BatteryLine formats a battery on one line, as the tray does:
+// "L 92% · R 87% · Case 64% ⚡".
+func BatteryLine(lang string, b Battery, m models.Model) string {
+	return batterySummary(lang, b, m)
+}
+
 // BatterySummary formats the active device's battery for the tray.
 func (e *Engine) BatterySummary() string {
 	e.mu.Lock()
@@ -1339,6 +1351,9 @@ func (e *Engine) housekeeping() {
 		}
 	}
 	if e.housekeepAnnounceLocked(now) {
+		changed = true
+	}
+	if e.recordHistoryLocked(now) {
 		changed = true
 	}
 	// Stop head tracking when no window is open any more (unless SyncPods

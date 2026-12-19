@@ -11,4 +11,7 @@
     <string name="widget_name">Заряд AirPods</string>
     <string name="widget_description">Заряд каждого наушника и кейса.</string>
     <string name="widget_off">Нажмите, чтобы открыть SyncPods</string>
+    <string name="tile_noise">Управление шумом</string>
+    <string name="tile_unavailable">AirPods не подключены</string>
+    <string name="noise_failed">Не удалось переключить режим. Откройте SyncPods и проверьте подключение.</string>
 </resources>

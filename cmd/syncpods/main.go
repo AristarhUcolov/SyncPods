@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -20,6 +21,7 @@ import (
 	"github.com/AristarhUcolov/SyncPods/internal/platform"
 	"github.com/AristarhUcolov/SyncPods/internal/platform/demo"
 	"github.com/AristarhUcolov/SyncPods/internal/server"
+	"github.com/AristarhUcolov/SyncPods/internal/status"
 	"github.com/AristarhUcolov/SyncPods/internal/ui"
 )
 
@@ -52,22 +54,52 @@ func main() {
 	flag.BoolVar(&opt.browser, "browser", false, "show the interface in the web browser")
 	flag.BoolVar(&opt.debug, "debug", false, "verbose logging and developer tools")
 	flag.StringVar(&opt.configDir, "config", "", "settings directory (default: per-user config directory)")
+	statusMode := flag.Bool("status", false, "print the battery of the connected AirPods from the running SyncPods, for status bars and scripts")
+	format := flag.String("format", "text", "with -status: text, json or waybar")
+	follow := flag.Bool("follow", false, "with -status: keep running and print a new line whenever it changes")
 	flag.Parse()
+	if *showVersion || *statusMode {
+		attachConsole()
+	}
 	if *showVersion {
 		fmt.Println("SyncPods", version)
 		return
 	}
+	if *statusMode {
+		os.Exit(runStatus(configDir(opt), *format, *follow))
+	}
 	os.Exit(run(opt))
 }
 
-func run(opt options) int {
-	dir := opt.configDir
-	if dir == "" {
-		dir = core.ConfigDir()
-		if opt.demo {
-			dir = filepath.Join(dir, "demo")
-		}
+// configDir is where the settings, the log and the battery history live.
+func configDir(opt options) string {
+	if opt.configDir != "" {
+		return opt.configDir
 	}
+	dir := core.ConfigDir()
+	if opt.demo {
+		dir = filepath.Join(dir, "demo")
+	}
+	return dir
+}
+
+// runStatus prints what the running SyncPods sees, once or (follow) on
+// every change, for waybar, polybar and the like. See docs/BUILD.md.
+func runStatus(dir, format string, follow bool) int {
+	if !status.ValidFormat(format) {
+		fmt.Fprintf(os.Stderr, "unknown format %q: use %s\n", format, strings.Join(status.Formats, ", "))
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := status.Run(ctx, dir, format, follow, os.Stdout); err != nil {
+		return 1
+	}
+	return 0
+}
+
+func run(opt options) int {
+	dir := configDir(opt)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		fmt.Fprintln(os.Stderr, "cannot create settings directory:", err)
 		return 1

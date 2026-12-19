@@ -165,10 +165,54 @@ interface uses must exist).
 | `--port N` | fixed port for the local interface server (default: random) |
 | `--config DIR` | settings folder |
 | `--version` | print the version |
+| `--status` | print the battery from the running SyncPods and exit (see [Status bars](#status-bars)) |
+| `--format F` | with `--status`: `text` (default), `json` or `waybar` |
+| `--follow` | with `--status`: keep running and print a new line on every change |
 
-Settings and the log (`syncpods.log`) live in `%AppData%\SyncPods` on
-Windows and `~/.config/syncpods` on Linux. On Android the log is in the
-app's private files; read it live with `adb logcat -s GoLog`.
+Settings, the battery history and the log (`syncpods.log`) live in
+`%AppData%\SyncPods` on Windows and `~/.config/syncpods` on Linux. On
+Android the log is in the app's private files; read it live with
+`adb logcat -s GoLog`.
+
+### Status bars
+
+`syncpods --status` asks the running SyncPods for the battery and prints it
+on one line, as in the tray: `L 92% · R 87% · Case 64% ⚡`. The line is empty
+while no AirPods are connected, so a bar hides it. With `--follow` it keeps
+running and prints a new line whenever something changes, and it doesn't
+keep the app busy the way an open window does. `--format json` prints
+everything for scripts: levels, charging, how many AirPods are in your ears,
+the noise control mode and the time left. `--format waybar` prints what a
+waybar custom module reads.
+
+waybar (add `"custom/airpods"` to one of the module lists):
+
+```json
+"custom/airpods": {
+    "exec": "syncpods --status --format waybar --follow",
+    "return-type": "json",
+    "format": "🎧 {}",
+    "on-click": "syncpods"
+}
+```
+
+The tooltip lists every part, `{percentage}` is the emptier AirPod, and the
+classes `connected`, `charging`, `low` and the noise control mode (`anc`,
+`transparency`, `adaptive`, `off`) are there for your style sheet. A click
+opens the SyncPods window.
+
+polybar:
+
+```ini
+[module/airpods]
+type = custom/script
+exec = syncpods --status --follow
+tail = true
+click-left = syncpods
+```
+
+It works on Windows too, for scripts: the output goes to the console or pipe
+SyncPods was started from.
 
 ### Project layout
 
@@ -371,10 +415,53 @@ GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet ./mobile
 | `--port N` | постоянный порт локального сервера интерфейса (по умолчанию случайный) |
 | `--config DIR` | папка настроек |
 | `--version` | вывести версию |
+| `--status` | вывести заряд из запущенного SyncPods и выйти (см. [Панели состояния](#панели-состояния)) |
+| `--format F` | вместе с `--status`: `text` (по умолчанию), `json` или `waybar` |
+| `--follow` | вместе с `--status`: не выходить и печатать новую строку при каждом изменении |
 
-Настройки и журнал (`syncpods.log`) хранятся в `%AppData%\SyncPods` на
-Windows и в `~/.config/syncpods` на Linux. На Android журнал лежит в личных
-файлах приложения; смотреть его в реальном времени: `adb logcat -s GoLog`.
+Настройки, история заряда и журнал (`syncpods.log`) хранятся в
+`%AppData%\SyncPods` на Windows и в `~/.config/syncpods` на Linux. На Android
+журнал лежит в личных файлах приложения; смотреть его в реальном времени:
+`adb logcat -s GoLog`.
+
+### Панели состояния
+
+`syncpods --status` спрашивает у запущенного SyncPods заряд и печатает его
+одной строкой, как в трее: `Л 92% · П 87% · Кейс 64% ⚡`. Пока AirPods не
+подключены, строка пустая, и панель её прячет. С `--follow` команда не
+выходит и печатает новую строку при каждом изменении, причём не загружает
+приложение так, как открытое окно. `--format json` выводит всё для скриптов:
+уровни, зарядку, сколько наушников в ушах, режим шумоподавления и оставшееся
+время. `--format waybar` выводит то, что читает модуль waybar.
+
+waybar (добавьте `"custom/airpods"` в один из списков модулей):
+
+```json
+"custom/airpods": {
+    "exec": "syncpods --status --format waybar --follow",
+    "return-type": "json",
+    "format": "🎧 {}",
+    "on-click": "syncpods"
+}
+```
+
+В подсказке перечислены все части, `{percentage}` — заряд более разряженного
+наушника, а классы `connected`, `charging`, `low` и режим шумоподавления
+(`anc`, `transparency`, `adaptive`, `off`) можно использовать в стилях.
+Щелчок открывает окно SyncPods.
+
+polybar:
+
+```ini
+[module/airpods]
+type = custom/script
+exec = syncpods --status --follow
+tail = true
+click-left = syncpods
+```
+
+На Windows команда тоже работает, для скриптов: вывод идёт в консоль или
+канал, из которого запустили SyncPods.
 
 ### Структура проекта
 

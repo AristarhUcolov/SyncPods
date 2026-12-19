@@ -92,6 +92,23 @@
                 android:resource="@xml/widget_battery_info" />
         </receiver>
 
+        <!-- Noise control buttons in the ongoing notification. -->
+        <receiver
+            android:name=".NoiseReceiver"
+            android:exported="false" />
+
+        <!-- Quick Settings tile: the noise control mode, a tap switches to the next one. -->
+        <service
+            android:name=".NoiseTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_noise"
+            android:label="@string/tile_noise"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">

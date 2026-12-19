@@ -60,6 +60,7 @@ type Device struct {
 	Model        models.Model    `json:"model"`
 	ModelSource  string          `json:"modelSource"`
 	Battery      Battery         `json:"battery"`
+	TimeLeft     *TimeLeft       `json:"timeLeft,omitempty"`
 	Ear          Ear             `json:"ear"`
 	LidOpen      *bool           `json:"lidOpen,omitempty"`
 	Color        string          `json:"color,omitempty"`

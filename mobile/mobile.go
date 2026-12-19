@@ -11,6 +11,7 @@ package mobile
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -78,10 +79,13 @@ type Host interface {
 	//
 	//	{"device": true, "connected": true, "title": "AirPods Pro",
 	//	 "text": "L 80% · R 75% · Case 60%",
-	//	 "parts": [{"label": "Left", "level": 80, "charging": false}, ...]}
+	//	 "parts": [{"label": "Left", "level": 80, "charging": false}, ...],
+	//	 "noise": {"mode": "anc", "modes": [{"id": "transparency",
+	//	           "label": "Transparency"}, ...]}}
 	//
 	// device is false when no AirPods are known (title is then "No
-	// AirPods"); parts is empty while the levels are unknown.
+	// AirPods"); parts is empty while the levels are unknown; noise is there
+	// while the AirPods take noise control commands (see SetNoiseMode).
 	UpdateStatus(status string)
 }
 
@@ -95,6 +99,7 @@ type Socket interface {
 
 type instance struct {
 	be      *backend
+	eng     *core.Engine
 	srv     *server.Server
 	cancel  context.CancelFunc
 	done    chan struct{}
@@ -131,7 +136,7 @@ func Start(host Host, dataDir string) error {
 	eng.SetUI(mobileUI{host: host})
 
 	ctx, cancel := context.WithCancel(context.Background())
-	inst := &instance{be: be, srv: srv, cancel: cancel, done: make(chan struct{}), closeFn: closeFn}
+	inst := &instance{be: be, eng: eng, srv: srv, cancel: cancel, done: make(chan struct{}), closeFn: closeFn}
 	go func() {
 		if err := srv.Serve(); err != nil {
 			log.Error("UI server stopped", "err", err)
@@ -182,6 +187,26 @@ func PageURL() string {
 
 // AppVersion returns the SyncPods version.
 func AppVersion() string { return version }
+
+// SetNoiseMode switches the AirPods to a listening mode: "off",
+// "transparency", "adaptive" or "anc". The notification's buttons and the
+// Quick Settings tile call it (not on the main thread: it waits for the
+// AirPods). It fails while their control channel is closed.
+func SetNoiseMode(mode string) error {
+	mu.Lock()
+	inst := running
+	mu.Unlock()
+	if inst == nil {
+		return errors.New("SyncPods is not running")
+	}
+	args, err := json.Marshal(map[string]string{"mode": mode})
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	return inst.eng.Command(ctx, "setListeningMode", args)
+}
 
 func current() *backend {
 	mu.Lock()

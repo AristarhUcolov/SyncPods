@@ -47,7 +47,7 @@ object Notifications {
         val pods = AirPodsStatus.parse(Prefs.status(context))?.takeIf { it.device }
         val title = pods?.title ?: context.getString(R.string.service_title)
         val text = pods?.text ?: context.getString(R.string.service_text)
-        return NotificationCompat.Builder(context, CH_SERVICE)
+        val builder = NotificationCompat.Builder(context, CH_SERVICE)
             .setSmallIcon(R.drawable.ic_stat_syncpods)
             .setContentTitle(title)
             .setContentText(text)
@@ -57,7 +57,12 @@ object Notifications {
             .setShowWhen(false)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .build()
+        // Noise control buttons while the AirPods take commands.
+        val noise = pods?.noise
+        if (pods != null && pods.connected && noise != null) {
+            for (action in NoiseControl.actions(context, noise)) builder.addAction(action)
+        }
+        return builder.build()
     }
 
     @SuppressLint("MissingPermission") // checked by canPost

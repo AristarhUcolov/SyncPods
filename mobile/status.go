@@ -19,12 +19,48 @@ type status struct {
 	// Text is the battery summary, "Not connected", or "" without AirPods.
 	Text  string       `json:"text"`
 	Parts []statusPart `json:"parts"`
+	// Noise is set while the AirPods take noise control commands: the
+	// notification's buttons and the Quick Settings tile switch modes.
+	Noise *statusNoise `json:"noise,omitempty"`
 }
 
 type statusPart struct {
 	Label    string `json:"label"`
 	Level    int    `json:"level"`
 	Charging bool   `json:"charging"`
+}
+
+type statusNoise struct {
+	// Mode is the current listening mode, "" until the AirPods report it.
+	Mode  string       `json:"mode"`
+	Modes []statusMode `json:"modes"`
+}
+
+// statusMode is a listening mode for SetNoiseMode, with its name.
+type statusMode struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// noiseModes lists the listening modes the AirPods offer, in the order of
+// the Noise Control page. Off only once the AirPods allow it (an option on
+// newer firmware), as on the iPhone.
+func noiseModes(d *core.Device) []string {
+	c := d.Model.Caps
+	var modes []string
+	if a := d.Controls.AllowOff; a != nil && *a {
+		modes = append(modes, "off")
+	}
+	if c.Transparency {
+		modes = append(modes, "transparency")
+	}
+	if c.Adaptive {
+		modes = append(modes, "adaptive")
+	}
+	if c.ANC {
+		modes = append(modes, "anc")
+	}
+	return modes
 }
 
 // buildStatus mirrors the tray: battery levels while the AirPods are
@@ -56,6 +92,12 @@ func buildStatus(st core.State, summary string) status {
 	add("left", b.Left)
 	add("right", b.Right)
 	add("case", b.Case)
+	if modes := noiseModes(d); d.Connected && d.AAP == core.AAPConnected && len(modes) >= 2 {
+		s.Noise = &statusNoise{Mode: d.Controls.ListeningMode, Modes: []statusMode{}}
+		for _, m := range modes {
+			s.Noise.Modes = append(s.Noise.Modes, statusMode{ID: m, Label: tr("mode." + m)})
+		}
+	}
 	return s
 }
 

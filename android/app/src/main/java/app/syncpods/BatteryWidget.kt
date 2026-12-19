@@ -87,8 +87,15 @@ class AirPodsStatus(
     val title: String,
     val text: String,
     val parts: List<Part>,
+    /** Noise control, while the AirPods take commands. */
+    val noise: Noise?,
 ) {
     class Part(val label: String, val level: Int, val charging: Boolean)
+
+    /** The current listening mode ("" until known) and the modes to choose from. */
+    class Noise(val mode: String, val modes: List<Mode>)
+
+    class Mode(val id: String, val label: String)
 
     companion object {
         /** Null for an empty or broken status (SyncPods isn't running). */
@@ -110,10 +117,22 @@ class AirPodsStatus(
                     title = o.optString("title"),
                     text = o.optString("text"),
                     parts = parts,
+                    noise = o.optJSONObject("noise")?.let { parseNoise(it) },
                 )
             } catch (e: JSONException) {
                 null
             }
+        }
+
+        private fun parseNoise(o: JSONObject): Noise? {
+            val list = o.optJSONArray("modes") ?: return null
+            val modes = mutableListOf<Mode>()
+            for (i in 0 until list.length()) {
+                val m = list.optJSONObject(i) ?: continue
+                val id = m.optString("id")
+                if (id.isNotEmpty()) modes.add(Mode(id, m.optString("label", id)))
+            }
+            return if (modes.size >= 2) Noise(o.optString("mode"), modes) else null
         }
     }
 }

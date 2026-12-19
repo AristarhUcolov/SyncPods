@@ -145,6 +145,7 @@ class AndroidHost(
             MainActivity.finishAll()
             Prefs.setStatus(context, "") // the widget shows that SyncPods is off
             BatteryWidget.updateAll(context)
+            NoiseControl.updateTile(context)
             Thread { SyncPodsCore.stop() }.start()
         }
     }
@@ -177,6 +178,7 @@ class AndroidHost(
                 Prefs.setStatus(context, json)
                 SyncPodsService.update(context)
                 BatteryWidget.updateAll(context)
+                NoiseControl.updateTile(context)
             } catch (e: Exception) {
                 Log.w(SyncPodsCore.TAG, "cannot show the status", e)
             }
