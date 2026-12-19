@@ -188,7 +188,11 @@ function row({ icon, iconColor, title, sub, right, onClick, chevron, cls }) {
   const main = h('div', { class: 'main' }, h('div', { class: 'title' }, title));
   if (sub) main.append(h('div', { class: 'sub' }, sub));
   r.append(main);
-  if (right) r.append(...[].concat(right).filter(Boolean));
+  if (right) {
+    const els = [].concat(right).filter(Boolean);
+    r.append(...els);
+    els.forEach((el) => nameControls(el, title));
+  }
   if (chevron) r.append(h('span', { html: art.icon(chevron === true ? 'chevron' : chevron, 'chev') }));
   if (onClick) {
     r.tabIndex = 0;
@@ -196,6 +200,18 @@ function row({ icon, iconColor, title, sub, right, onClick, chevron, cls }) {
     r.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e); } });
   }
   return r;
+}
+
+// nameControls gives the switches, sliders, lists and choices inside el the
+// row's title as their accessible name, so screen readers don't announce a
+// bare "switch" or "slider". Controls that already have a name keep it.
+function nameControls(el, title) {
+  const name = typeof title === 'string' ? title : Array.isArray(title) && typeof title[0] === 'string' ? title[0] : '';
+  if (!name || !(el instanceof Element)) return;
+  const sel = 'input:not([type="radio"]), select, textarea, [role="radiogroup"]';
+  for (const c of [el, ...el.querySelectorAll(sel)]) {
+    if (c.matches(sel) && !c.hasAttribute('aria-label') && !c.hasAttribute('aria-labelledby')) c.setAttribute('aria-label', name);
+  }
 }
 
 function value(fn, cls = '') {
@@ -260,8 +276,9 @@ function controlToggle(control, title, sub, extra = {}) {
   });
 }
 
-function segmented({ key, options, get, set, enabled, full }) {
+function segmented({ key, options, get, set, enabled, full, label }) {
   const wrap = h('div', { class: 'seg' + (full ? ' full' : ''), role: 'radiogroup' });
+  if (label) wrap.setAttribute('aria-label', label);
   const btns = options.map((o) => {
     const b = h('button', { type: 'button', text: o.label, role: 'radio' });
     b.addEventListener('click', async () => {
@@ -349,6 +366,7 @@ function requestPermission(kind) {
 }
 
 function sliderRow(title, sl, sub) {
+  nameControls(sl, title);
   return h('div', { class: 'row col' }, h('div', { class: 'main' }, h('div', { class: 'title' }, title), sub ? h('div', { class: 'sub', text: sub }) : null), sl);
 }
 
@@ -489,7 +507,7 @@ function hero() {
 }
 
 function noiseSelector() {
-  const wrap = h('div', { class: 'modes', role: 'radiogroup' });
+  const wrap = h('div', { class: 'modes', role: 'radiogroup', 'aria-label': t('noise.title') });
   const buttons = {};
   let sig = '';
   async function setMode(m) {
@@ -861,10 +879,17 @@ function pageControls(p) {
     p.append(group(t('case.title'), [controlToggle('caseSounds', t('case.sounds'), t('case.sounds.sub'))], null, { badge: 'exp' }));
   }
   if (s.caps.media) {
+    // Icon-only buttons: the label names them for tooltips and screen readers.
+    const media = (action, cls, icon, label) => {
+      const b = btn('', () => cmd('media', { action }), cls, icon);
+      b.setAttribute('aria-label', label);
+      b.title = label;
+      return b;
+    };
     const remote = h('div', { class: 'row-actions', style: 'justify-content:center;padding:12px' },
-      btn('', () => cmd('media', { action: 'previous' }), 'gray', 'prev'),
-      btn('', () => cmd('media', { action: 'playpause' }), '', 'playpause'),
-      btn('', () => cmd('media', { action: 'next' }), 'gray', 'next'));
+      media('previous', 'gray', 'prev', t('remote.previous')),
+      media('playpause', '', 'playpause', t('remote.playPause')),
+      media('next', 'gray', 'next', t('remote.next')));
     p.append(group(t('remote.title'), [remote], t('remote.foot')));
   }
 }
@@ -931,7 +956,7 @@ function eqGroup() {
   bind((s) => reset.toggleAttribute('disabled', !custom(s)));
   return group(t('eq.title'), [
     h('div', { class: 'row col' }, segmented({
-      key: 'eq.on', full: true, options: [{ value: false, label: t('eq.default') }, { value: true, label: t('eq.custom') }],
+      key: 'eq.on', full: true, label: t('eq.title'), options: [{ value: false, label: t('eq.default') }, { value: true, label: t('eq.custom') }],
       get: (s) => !!eq(s)?.on, set: (v) => send({ on: v }), enabled: aapReady,
     })),
     band('low'), band('mid'), band('high'),
@@ -940,6 +965,7 @@ function eqGroup() {
 }
 
 function sliderRowSeg(title, seg) {
+  nameControls(seg, title);
   return h('div', { class: 'row col' }, h('div', { class: 'title' }, title), seg);
 }
 
@@ -985,16 +1011,29 @@ function pageAudio(p) {
 
   // Background sounds
   const kinds = SOUND_KINDS.map((k) => ({ value: k, label: t('sound.' + k) }));
-  const playBtn = btn(S.sounds.playing ? t('sound.stop') : t('sound.play'), async () => {
+  // On phones the button shows only its icon, leaving the list room for
+  // long names; its label stays available to screen readers.
+  const playBtn = btn('', async () => {
     if (S.sounds.playing) S.sounds.stop(); else await S.sounds.play(S.soundKind);
-    playBtn.lastChild.textContent = S.sounds.playing ? t('sound.stop') : t('sound.play');
-  }, 'small', 'play');
-  const kindSel = h('select', { class: 'input' }, ...kinds.map((k) => h('option', { value: k.value, text: k.label })));
+    showPlaying();
+  }, 'small icon-narrow', 'play');
+  const showPlaying = () => {
+    const label = S.sounds.playing ? t('sound.stop') : t('sound.play');
+    playBtn.lastChild.textContent = label;
+    playBtn.firstChild.innerHTML = art.icon(S.sounds.playing ? 'pause' : 'play');
+    playBtn.setAttribute('aria-label', label);
+    playBtn.title = label;
+  };
+  showPlaying();
+  // The list is the row's title: a separate "Sound" label left too little
+  // room for long names on phones.
+  const kindSel = h('select', { class: 'input', style: 'width:100%;max-width:340px', 'aria-label': t('sound.kind') },
+    ...kinds.map((k) => h('option', { value: k.value, text: k.label })));
   kindSel.value = S.soundKind;
   kindSel.addEventListener('change', async () => { S.soundKind = kindSel.value; if (S.sounds.playing) await S.sounds.play(S.soundKind); });
   const vol = slider({ key: 'soundVol', min: 0, max: 1, step: 0.01, get: () => S.sounds.volume, set: (v) => { S.sounds.setVolume(v); return true; }, live: (v) => S.sounds.setVolume(v) });
   p.append(group(t('sound.title'), [
-    row({ icon: 'sound', iconColor: '#30b0c7', title: t('sound.kind'), right: [kindSel, playBtn] }),
+    row({ icon: 'sound', iconColor: '#30b0c7', title: kindSel, right: playBtn }),
     sliderRow(t('sound.volume'), vol),
   ], t('sound.foot')));
 
@@ -1231,27 +1270,30 @@ function keysGroup(s) {
   const field = (attrs) => h('input', { class: 'input mono', spellcheck: 'false', autocomplete: 'off', style: 'flex:1;min-width:0', ...attrs });
   const line = (title, sub, ...right) => h('div', { class: 'row col' },
     h('div', { class: 'main' }, h('div', { class: 'title', text: title }), h('div', { class: 'sub', text: sub })),
-    h('div', { class: 'row-actions', style: 'flex-wrap:nowrap' }, ...right));
+    h('div', { class: 'row-actions', style: 'flex-wrap:nowrap;align-items:flex-start' }, ...right));
   if (s.keyCode) {
-    const code = field({ readonly: true });
-    bind((s) => { code.value = s.keyCode || ''; });
-    code.addEventListener('focus', () => code.select());
+    // Shown whole, wrapped, so it can also be typed on the other device.
+    const code = h('code', { class: 'mono keycode', 'aria-label': t('keys.export') });
+    bind((s) => { code.textContent = s.keyCode || ''; });
     rows.push(line(t('keys.export'), t('keys.export.sub'), code, btn(t('keys.copy'), async () => {
       try {
-        await navigator.clipboard.writeText(code.value);
+        await navigator.clipboard.writeText(code.textContent);
         toast(t('keys.title'), t('keys.copied'));
       } catch (e) {
         // Android WebView often has no Clipboard API: copy the selection instead,
         // and if even that is refused, leave the code selected for a long press.
-        code.focus();
-        code.select();
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
         let copied = false;
         try { copied = document.execCommand('copy'); } catch (e2) { /* not supported */ }
         if (copied) toast(t('keys.title'), t('keys.copied'));
       }
     }, 'small')));
   }
-  const input = field({ placeholder: 'SPK1-…' });
+  const input = field({ placeholder: 'SPK1-…', 'aria-label': t('keys.import') });
   rows.push(line(t('keys.import'), t('keys.import.sub'), input, btn(t('keys.importBtn'), async () => {
     if (await cmd('importKeys', { code: input.value })) {
       input.value = '';
@@ -1306,10 +1348,12 @@ function pageFeatures(p) {
   const plat = ['windows', 'linux', 'android'].includes(s.platform) ? s.platform : 'windows';
   if (!S.featPlatform) S.featPlatform = plat;
   p.append(h('p', { class: 'page-sub', text: t('features.sub') }));
-  p.append(h('div', { class: 'legend' }, ...STATUSES.map((st) => h('span', { class: 'st ' + st, text: t('st.' + st) }))));
+  // Only the statuses some feature has: no "Planned" when nothing is planned.
+  const used = new Set(FEATURES.flatMap((f) => [f.windows, f.linux, f.android]));
+  p.append(h('div', { class: 'legend' }, ...STATUSES.filter((st) => used.has(st)).map((st) => h('span', { class: 'st ' + st, text: t('st.' + st) }))));
   const list = h('div');
   const pick = h('div', { class: 'platform-pick' }, segmented({
-    key: 'featPlat', full: true,
+    key: 'featPlat', full: true, label: t('nav.features'),
     options: ['windows', 'linux', 'android'].map((x) => ({ value: x, label: t('platform.' + x) + (x === s.platform ? ' •' : '') })),
     get: () => S.featPlatform,
     set: (v) => { S.featPlatform = v; draw(); return true; },
@@ -1332,12 +1376,13 @@ function pageFeatures(p) {
 function pageSettings(p) {
   const s = S.state;
   const langLabel = { auto: t('settings.auto'), en: 'English', ru: 'Русский' };
+  p.append(h('p', { class: 'page-sub', text: t('settings.sub') }));
   p.append(group(t('settings.appearance'), [
     h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title', text: t('settings.language') }),
       boundText((s) => (s.settings.language === 'auto' ? t('settings.systemLang', { lang: s.systemLanguage || '—' }) : ''), 'div', 'sub')),
-    segmented({ key: 'lang', options: ['auto', 'en', 'ru'].map((v) => ({ value: v, label: langLabel[v] })), get: (s) => s.settings.language, set: (v) => setSettings({ language: v }) })),
+    segmented({ key: 'lang', label: t('settings.language'), options: ['auto', 'en', 'ru'].map((v) => ({ value: v, label: langLabel[v] })), get: (s) => s.settings.language, set: (v) => setSettings({ language: v }) })),
     h('div', { class: 'row' }, h('div', { class: 'main' }, h('div', { class: 'title', text: t('settings.theme') })),
-      segmented({ key: 'theme', options: ['auto', 'light', 'dark'].map((v) => ({ value: v, label: t('settings.theme.' + v) })), get: (s) => s.settings.theme, set: (v) => setSettings({ theme: v }) })),
+      segmented({ key: 'theme', label: t('settings.theme'), options: ['auto', 'light', 'dark'].map((v) => ({ value: v, label: t('settings.theme.' + v) })), get: (s) => s.settings.theme, set: (v) => setSettings({ theme: v }) })),
   ]));
 
   const startup = [];
@@ -1384,12 +1429,32 @@ function pageSettings(p) {
 
   p.append(group(t('settings.about'), [
     row({ icon: 'airpods', iconColor: '#3b5bfd', title: 'SyncPods', sub: t('settings.version', { v: s.version, p: t('platform.' + s.platform) }) }),
+    updateRow(),
     row({ icon: 'globe', iconColor: '#1d1d1f', title: t('settings.source'), sub: 'github.com/AristarhUcolov/SyncPods', chevron: 'external', onClick: () => open(S.meta.links.repo) }),
     row({ icon: 'star', iconColor: '#ff9f0a', title: t('settings.credits'), sub: t('settings.credits.d'), chevron: 'external', onClick: () => open('https://github.com/kavishdevar/librepods') }),
     row({ icon: 'info', iconColor: '#8e8e93', title: t('settings.license'), sub: 'GNU GPL v3.0' }),
   ], t('legal.trademarks')));
 
   p.append(group('', [row({ title: h('span', { style: 'color:var(--red)', text: t('settings.quit') }), sub: t('settings.quit.sub'), onClick: () => cmd('quit') })]));
+}
+
+// updateRow asks GitHub for a newer release, only when the button is pressed,
+// and then offers its download page.
+function updateRow() {
+  const sub = h('span', { text: t('update.sub') });
+  let url = '';
+  const b = btn(t('update.check'), async () => {
+    if (url) { await open(url); return; }
+    let r;
+    try { r = await api('/api/update'); } catch { r = { ok: false }; }
+    if (!r.ok) { sub.textContent = t('update.failed'); return; }
+    if (!r.newer) { sub.textContent = t('update.latest', { v: r.current }); return; }
+    url = r.url;
+    sub.textContent = t('update.available', { v: r.latest });
+    b.lastChild.textContent = t('update.download');
+    b.classList.remove('gray');
+  }, 'gray small');
+  return row({ icon: 'check', iconColor: '#34c759', title: t('update.title'), sub, right: b });
 }
 
 function pageSupport(p) {
@@ -1411,9 +1476,46 @@ function pageSupport(p) {
     card('da', 'gift', 'DonationAlerts', t('support.da'), links.donationalerts)));
   p.append(group(t('support.other'), [
     row({ icon: 'star', iconColor: '#ff9f0a', title: t('support.star'), sub: t('support.star.d'), chevron: 'external', onClick: () => open(links.repo) }),
-    row({ icon: 'bug', iconColor: '#ff3b30', title: t('support.bug'), sub: t('support.bug.d'), chevron: 'external', onClick: () => open(links.repo + '/issues') }),
+    row({ icon: 'bug', iconColor: '#ff3b30', title: t('support.bug'), sub: t('support.bug.d'), chevron: 'external', onClick: () => open(issueURL()) }),
     row({ icon: 'globe', iconColor: '#007aff', title: t('support.translate'), sub: t('support.translate.d'), chevron: 'external', onClick: () => open(links.repo) }),
   ], t('support.thanks')));
+}
+
+// issueURL opens a new GitHub issue with a short outline and diagnostics that
+// help find the cause. It leaves out device names, Bluetooth addresses, serial
+// numbers and the key code; the user sees the whole text before sending it.
+function issueURL() {
+  const s = S.state;
+  const d = s.device;
+  const yn = (v) => (v ? 'yes' : 'no');
+  const ua = navigator.userAgent;
+  const os = ((ua.match(/\(([^)]*)\)/) || [])[1] || '?').replace(/;\s*Build\/[^;]*/, '');
+  const web = (ua.match(/(?:Edg|Chrome|Firefox)\/\d+/) || [''])[0];
+  const caps = Object.keys(s.caps).filter((k) => s.caps[k] === true).join(' ');
+  const notes = ['aapNote', 'announceSetup', 'callSetup', 'attSetup'].filter((k) => s.caps[k]).map((k) => `${k}=${s.caps[k]}`).join(' ');
+  const lines = [
+    `SyncPods ${s.version} · ${s.platform} · ${s.language}`,
+    `System: ${os}${web ? ' · ' + web : ''}`,
+    `Bluetooth: present ${yn(s.adapter.present)}, on ${yn(s.adapter.powered)}${s.adapter.error ? ', error: ' + s.adapter.error : ''}`,
+    `Features: ${caps}${notes ? ' · ' + notes : ''}`,
+  ];
+  if (d) {
+    const m = d.model || {};
+    const pid = m.productId ? '0x' + m.productId.toString(16).toUpperCase().padStart(4, '0') : '?';
+    const info = d.info || {};
+    lines.push(`Headphones: ${m.name || '?'} (${pid}, ${d.modelSource || '?'})${info.modelNumber ? ' · ' + info.modelNumber : ''}${info.firmware ? ' · firmware ' + info.firmware : ''}`);
+    lines.push(`Connection: ${d.connected ? 'connected' : 'not connected'} · AAP ${d.aap}${d.aapError ? ' (' + d.aapError + ')' : ''} · battery: ${(d.battery && d.battery.source) || '?'}`);
+  } else {
+    lines.push('Headphones: none chosen');
+  }
+  if (s.settings.experimental) lines.push('Experimental features: on');
+  const body = [
+    `### ${t('issue.what')}`, '', '',
+    `### ${t('issue.expected')}`, '', '',
+    `### ${t('issue.steps')}`, '1. ', '',
+    `### ${t('issue.diag')}`, '```', ...lines, '```',
+  ].join('\n').replace(/(?<![0-9a-f])([0-9a-f]{2}[:_-]){5}[0-9a-f]{2}(?![0-9a-f])/gi, 'XX:XX:XX:XX:XX:XX');
+  return `${S.meta.links.repo}/issues/new?body=${encodeURIComponent(body)}`;
 }
 
 // ---------------------------------------------------------------------------

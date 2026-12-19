@@ -28,6 +28,7 @@ import (
 	"github.com/AristarhUcolov/SyncPods/internal/core"
 	"github.com/AristarhUcolov/SyncPods/internal/i18n"
 	"github.com/AristarhUcolov/SyncPods/internal/models"
+	"github.com/AristarhUcolov/SyncPods/internal/update"
 )
 
 // TokenHeader carries the session token on API requests.
@@ -144,6 +145,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /api/state", s.auth(s.state))
 	mux.HandleFunc("GET /api/meta", s.auth(s.meta))
 	mux.HandleFunc("GET /api/popup", s.auth(s.popup))
+	mux.HandleFunc("GET /api/update", s.auth(s.checkUpdate))
 	mux.HandleFunc("GET /api/events", s.auth(s.events))
 	mux.HandleFunc("POST /api/command", s.auth(s.command))
 	mux.HandleFunc("POST /api/settings", s.auth(s.settings))
@@ -303,6 +305,31 @@ func (s *Server) meta(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) popup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.eng.Popup())
+}
+
+// updateClient fetches release information from GitHub.
+var updateClient = &http.Client{Timeout: 20 * time.Second}
+
+// checkUpdate asks GitHub for the newest release. The UI calls it only when
+// the user presses "Check" in Settings; SyncPods never checks by itself.
+func (s *Server) checkUpdate(w http.ResponseWriter, r *http.Request) {
+	current := s.eng.State().Version
+	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
+	defer cancel()
+	// The User-Agent names the app, as GitHub's API asks, and nothing else.
+	rel, err := update.Latest(ctx, updateClient, update.LatestURL, strings.TrimSuffix("SyncPods/"+current, "/"))
+	if err != nil {
+		s.log.Info("update check failed", "err", err)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "code": "offline", "error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":      true,
+		"current": current,
+		"latest":  rel.Version,
+		"url":     rel.URL,
+		"newer":   update.Newer(rel.Version, current),
+	})
 }
 
 func (s *Server) show(w http.ResponseWriter, r *http.Request) {

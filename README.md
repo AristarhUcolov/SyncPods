@@ -13,21 +13,6 @@
   <a href="#english">English</a> · <a href="#русский">Русский</a> · <a href="https://github.com/AristarhUcolov/SyncPods/releases/latest">Download · Скачать</a>
 </p>
 
-<p align="center">
-  <img src="docs/screenshots/home.png" width="860" alt="SyncPods: battery of each AirPod and the case, noise control and quick settings">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/popup.png" height="380" alt="Case pop-up, like on an iPhone">
-  <img src="docs/screenshots/android-home.png" height="380" alt="SyncPods on Android">
-  <img src="docs/screenshots/android-noise.png" height="380" alt="Noise control on Android">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/noise.png" width="49%" alt="Noise control in the light theme">
-  <img src="docs/screenshots/battery.png" width="49%" alt="Battery page">
-</p>
-
 ---
 
 ## English
@@ -35,6 +20,21 @@
 <sub><a href="#русский">Русский ↓</a></sub>
 
 Battery, ear detection, noise control and the case pop-up, in an iPhone-style app. Free and open source, for good.
+
+<p align="center">
+  <img src="docs/screenshots/en/home.png" width="860" alt="SyncPods: battery of each AirPod and the case, noise control and quick settings">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/en/popup.png" height="380" alt="Case pop-up, like on an iPhone">
+  <img src="docs/screenshots/en/android-home.png" height="380" alt="SyncPods on Android">
+  <img src="docs/screenshots/en/android-noise.png" height="380" alt="Noise control on Android">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/en/noise.png" width="49%" alt="Noise control in the light theme">
+  <img src="docs/screenshots/en/battery.png" width="49%" alt="Battery page">
+</p>
 
 On an iPhone, AirPods show their battery when you open the case, pause the
 music when you take one out and switch noise cancellation with a tap. On
@@ -61,6 +61,15 @@ codebase in Go.
 
 \* Needs the AirPods control channel: always on Linux, on Android when the phone allows it ([see below](#why-some-boxes-are-empty)), not on Windows.
 
+### Supported headphones
+
+- **AirPods**: 1st, 2nd and 3rd generation; AirPods 4†; AirPods 4 with Active Noise Cancellation†
+- **AirPods Pro**: 1st generation; AirPods Pro 2 (Lightning and USB-C); AirPods Pro 3†
+- **AirPods Max**: Lightning; USB-C†
+- **Beats**: Powerbeats3, BeatsX, Solo3, Studio3, Powerbeats Pro, Solo Pro, Flex, Studio Buds, Fit Pro, Studio Buds+, Studio Pro†, Powerbeats Pro 2†, Solo 4†, Solo Buds†
+
+SyncPods shows only the settings your model has. † The identifiers of these models aren't confirmed by several sources yet, so SyncPods may show them under a generic name. If you have one, tell us how it works (*Support the Project → Report a Problem*).
+
 ### Download
 
 Get the latest version from [Releases](https://github.com/AristarhUcolov/SyncPods/releases):
@@ -69,7 +78,7 @@ Get the latest version from [Releases](https://github.com/AristarhUcolov/SyncPod
 |---|---|---|
 | Windows 10 and 11 | `SyncPods-windows-amd64.exe` (`arm64` for ARM PCs) | one file, no installer. Uses WebView2, built into Windows 11 and installed with Edge on Windows 10; without it the window opens in your browser. |
 | Linux | `syncpods-<version>-linux-amd64.tar.gz` (or `arm64`) | unpack and run `./install.sh` (no root). Needs BlueZ. |
-| Android 8.0 and newer | `SyncPods-<version>-android.apk` (test builds: `…-android-debug.apk`) | allow installing apps from your browser or file manager. |
+| Android 8.0 and newer | `SyncPods-<version>-android-debug.apk` (`…-android.apk` once releases are signed) | allow installing apps from your browser or file manager. Each test build is signed with a new key, so uninstall the previous version before installing a new one; its settings are reset. |
 
 Or [build it yourself](docs/BUILD.md): `go run ./cmd/syncpods --demo` starts the app with simulated AirPods.
 
@@ -85,7 +94,7 @@ On Android, allow *Nearby devices* and notifications when asked: they are needed
 
 The same table is in the app (*Features*), with a note for each line.
 
-✅ Works · 🧪 Beta · 🔵 Built in · 🗓️ Planned · ➖ Not on this system · ❌ Apple only
+✅ Works · 🧪 Beta · 🔵 Built in · ➖ Not on this system · ❌ Apple only
 
 **Connection**
 
@@ -252,15 +261,28 @@ SyncPods never touches the audio stream, so it adds no delay and no loss. Qualit
 - **Linux**: PipeWire uses AAC when built with AAC (fdk-aac) support. Choose the “High Fidelity Playback (A2DP Sink)” profile with the AAC codec.
 - **Android** picks AAC for AirPods on most phones; check *Developer options → Bluetooth audio codec*.
 
+### Troubleshooting
+
+- **Windows warns about an unknown publisher.** SyncPods isn't code-signed yet: certificates cost money. Choose *More info → Run anyway*, or build it yourself.
+- **Android won't install a new version.** Test builds are signed with a new key each time: uninstall the old version first.
+- **No pop-up when the case opens.** Turn on Bluetooth and, in *Devices → Detection*, *Scan for AirPods* and *Pop-up When the Case Opens*; on Android also allow *Nearby devices*. *Preview the pop-up* in the same place shows it without AirPods. If the pop-up appears only right next to the computer or phone, move *Detection range* toward *Far*.
+- **The battery moves in steps of 10%.** That is what AirPods broadcast to everyone. Exact percentages come over the control channel, or on Windows with the key code ([see above](#why-some-boxes-are-empty)).
+- **Noise control and other settings are missing.** They need the AirPods control channel, which Windows doesn't offer and Android offers only on some phones ([see above](#why-some-boxes-are-empty)). The *Features* page shows what works on your system.
+- **Anything else.** *Support the Project → Report a Problem* opens a GitHub report with diagnostics already added: version, system, model and firmware, without names, Bluetooth addresses or serial numbers. If you are asked for the log, it is `%AppData%\SyncPods\syncpods.log` on Windows and `~/.config/syncpods/syncpods.log` on Linux. It contains the names and Bluetooth addresses of your devices: remove them before posting it.
+
 ### Privacy and security
 
-- No account, no telemetry, no ads. SyncPods goes online only when you click a link.
+- No account, no telemetry, no ads. SyncPods goes online only when you click a link or press *Check* in *Settings → About SyncPods → Updates*.
 - The interface is served on `127.0.0.1` only, behind a new random token at every launch: other programs and other computers can't use it.
 - All of it is open source: read it, build it, check it.
 
 ### How it works
 
 One Go core does the work: it reads the AirPods' Bluetooth broadcasts, speaks the AirPods control protocol where the system allows it, and serves the interface (HTML, CSS and JavaScript embedded in the binary). Windows shows the interface in a WebView2 window, Linux in an app window of your browser, Android in a WebView. The protocols are described in [docs/PROTOCOL.md](docs/PROTOCOL.md), building in [docs/BUILD.md](docs/BUILD.md).
+
+### Credits
+
+SyncPods is an independent implementation in Go, built on what people found out and shared openly: [LibrePods](https://github.com/kavishdevar/librepods) by Kavish Devar (the AirPods control protocol, the hearing settings, the encrypted battery and the Android approach), [OpenPods](https://github.com/adolfintel/OpenPods) and [AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) (the Bluetooth broadcasts) and [furiousMAC/continuity](https://github.com/furiousMAC/continuity) (Apple Continuity messages). Thank you! Details are in [docs/PROTOCOL.md](docs/PROTOCOL.md#credits).
 
 ### Support the project
 
@@ -285,6 +307,21 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 <sub><a href="#english">English ↑</a></sub>
 
 Заряд, датчики уха, шумоподавление и окно при открытии кейса — в приложении в стиле iPhone. Бесплатно и с открытым кодом. Навсегда.
+
+<p align="center">
+  <img src="docs/screenshots/ru/home.png" width="860" alt="SyncPods: заряд каждого наушника и кейса, управление шумом и быстрые настройки">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ru/popup.png" height="380" alt="Окно при открытии кейса, как на iPhone">
+  <img src="docs/screenshots/ru/android-home.png" height="380" alt="SyncPods на Android">
+  <img src="docs/screenshots/ru/android-noise.png" height="380" alt="Управление шумом на Android">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/ru/noise.png" width="49%" alt="Управление шумом в светлой теме">
+  <img src="docs/screenshots/ru/battery.png" width="49%" alt="Страница аккумулятора">
+</p>
 
 На iPhone AirPods показывают заряд при открытии кейса, ставят музыку на
 паузу, когда вы вынимаете наушник, и переключают шумоподавление одним
@@ -311,6 +348,15 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 
 \* Нужен канал управления AirPods: на Linux — всегда, на Android — если телефон его разрешает ([подробнее ниже](#почему-не-всё-работает-везде)), на Windows — нет.
 
+### Поддерживаемые наушники
+
+- **AirPods**: 1-го, 2-го и 3-го поколения; AirPods 4†; AirPods 4 с активным шумоподавлением†
+- **AirPods Pro**: 1-го поколения; AirPods Pro 2 (Lightning и USB-C); AirPods Pro 3†
+- **AirPods Max**: Lightning; USB-C†
+- **Beats**: Powerbeats3, BeatsX, Solo3, Studio3, Powerbeats Pro, Solo Pro, Flex, Studio Buds, Fit Pro, Studio Buds+, Studio Pro†, Powerbeats Pro 2†, Solo 4†, Solo Buds†
+
+SyncPods показывает только те настройки, которые есть у вашей модели. † Идентификаторы этих моделей пока не подтверждены несколькими источниками, поэтому SyncPods может показать их под общим названием. Если у вас такая модель, расскажите, как она работает (*Помощь проекту → Сообщить о проблеме*).
+
 ### Скачать
 
 Последняя версия — на странице [Releases](https://github.com/AristarhUcolov/SyncPods/releases):
@@ -319,9 +365,9 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 |---|---|---|
 | Windows 10 и 11 | `SyncPods-windows-amd64.exe` (`arm64` для ПК на ARM) | один файл, без установки. Использует WebView2: он встроен в Windows 11 и ставится вместе с Edge в Windows 10; без него окно откроется в браузере. |
 | Linux | `syncpods-<версия>-linux-amd64.tar.gz` (или `arm64`) | распакуйте и запустите `./install.sh` (root не нужен). Нужен BlueZ. |
-| Android 8.0 и новее | `SyncPods-<версия>-android.apk` (тестовые сборки: `…-android-debug.apk`) | разрешите установку приложений из браузера или файлового менеджера. |
+| Android 8.0 и новее | `SyncPods-<версия>-android-debug.apk` (`…-android.apk`, когда релизы станут подписанными) | разрешите установку приложений из браузера или файлового менеджера. Каждая тестовая сборка подписана новым ключом, поэтому перед установкой новой версии удалите предыдущую; её настройки сбросятся. |
 
-Или [соберите сами](docs/BUILD.md): `go run ./cmd/syncpods --demo` запускает приложение с имитацией AirPods.
+Или [соберите сами](docs/BUILD.md#русский): `go run ./cmd/syncpods --demo` запускает приложение с имитацией AirPods.
 
 ### С чего начать
 
@@ -335,7 +381,7 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 
 Та же таблица есть в приложении (раздел «Возможности»), с пояснением к каждой строке.
 
-✅ Работает · 🧪 Бета · 🔵 Встроено · 🗓️ В планах · ➖ Нет в этой ОС · ❌ Только Apple
+✅ Работает · 🧪 Бета · 🔵 Встроено · ➖ Нет в этой ОС · ❌ Только Apple
 
 **Подключение**
 
@@ -370,7 +416,7 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 | Скорость нажатия, длительность удержания и свайпа | ➖ | 🧪 | 🧪 |
 | Вкл./выкл. громкость свайпом | ➖ | 🧪 | 🧪 |
 | Вкл./выкл. датчики уха | ➖ | 🧪 | 🧪 |
-| Звуки зарядного футляра | ➖ | 🧪 | 🧪 |
+| Звуки кейса | ➖ | 🧪 | 🧪 |
 | Громкость сигналов | ➖ | 🧪 | 🧪 |
 
 **Воспроизведение**
@@ -428,7 +474,7 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 | Функция | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
 | Ответ и завершение звонков | 🔵 | 🔵 | 🔵 |
-| Микрофон и завершение вызова нажатием | ➖ | 🧪 | 🧪 |
+| Выключение микрофона или завершение звонка нажатием | ➖ | 🧪 | 🧪 |
 | Микрофон | 🔵 | 🔵 | 🔵 |
 | Выбор микрофона: левый, правый или автоматически | ➖ | 🧪 | 🧪 |
 | Шумоподавление в звонках | 🔵 | 🔵 | 🔵 |
@@ -502,15 +548,28 @@ SyncPods не трогает аудиопоток, поэтому не доба�
 - **Linux**: PipeWire использует AAC, если собран с поддержкой AAC (fdk-aac). Выберите профиль «High Fidelity Playback (A2DP Sink)» с кодеком AAC.
 - **Android** на большинстве телефонов сам выбирает AAC для AirPods; проверить можно в *Для разработчиков → Аудиокодек для передачи через Bluetooth*.
 
+### Если что-то не работает
+
+- **Windows предупреждает о неизвестном издателе.** У SyncPods пока нет цифровой подписи: сертификаты платные. Нажмите *Подробнее → Выполнить в любом случае* или соберите программу сами.
+- **Android не устанавливает новую версию.** Тестовые сборки каждый раз подписаны новым ключом: сначала удалите старую версию.
+- **Не появляется окно при открытии кейса.** Включите Bluetooth, а в *Устройства → Обнаружение* — *Искать AirPods* и *Окно при открытии кейса*; на Android разрешите ещё доступ к *устройствам поблизости*. Кнопка *Показать окно* там же покажет его без AirPods. Если окно появляется, только когда кейс совсем рядом, сдвиньте *Дальность обнаружения* к *Далеко*.
+- **Заряд меняется шагами по 10 %.** Так AirPods сообщают заряд всем вокруг. Точные проценты приходят по каналу управления, а на Windows — с кодом ключей ([подробнее выше](#почему-не-всё-работает-везде)).
+- **Нет управления шумом и других настроек.** Им нужен канал управления AirPods: в Windows его нет, а на Android он открывается только на некоторых телефонах ([подробнее выше](#почему-не-всё-работает-везде)). Раздел «Возможности» показывает, что работает в вашей системе.
+- **Что-то другое.** *Помощь проекту → Сообщить о проблеме* откроет отчёт на GitHub с уже добавленной диагностикой: версия, система, модель и прошивка — без имён, Bluetooth-адресов и серийных номеров. Если попросят журнал, он лежит в `%AppData%\SyncPods\syncpods.log` на Windows и в `~/.config/syncpods/syncpods.log` на Linux. В нём есть имена и Bluetooth-адреса ваших устройств: удалите их перед публикацией.
+
 ### Приватность и безопасность
 
-- Без аккаунта, телеметрии и рекламы. SyncPods выходит в интернет, только когда вы нажимаете на ссылку.
+- Без аккаунта, телеметрии и рекламы. SyncPods выходит в интернет, только когда вы нажимаете на ссылку или на «Проверить» в *Настройки → О SyncPods → Обновления*.
 - Интерфейс доступен только на `127.0.0.1` и защищён новым случайным токеном при каждом запуске: другие программы и другие компьютеры им воспользоваться не могут.
 - Весь код открыт: читайте, собирайте, проверяйте.
 
 ### Как это устроено
 
-Всю работу делает одно ядро на Go: оно читает Bluetooth-трансляции AirPods, говорит на протоколе управления AirPods там, где система это позволяет, и отдаёт интерфейс (HTML, CSS и JavaScript, встроенные в программу). На Windows интерфейс показывается в окне WebView2, на Linux — в окне браузера в режиме приложения, на Android — во WebView. Протоколы описаны в [docs/PROTOCOL.md](docs/PROTOCOL.md), сборка — в [docs/BUILD.md](docs/BUILD.md).
+Всю работу делает одно ядро на Go: оно читает Bluetooth-трансляции AirPods, говорит на протоколе управления AirPods там, где система это позволяет, и отдаёт интерфейс (HTML, CSS и JavaScript, встроенные в программу). На Windows интерфейс показывается в окне WebView2, на Linux — в окне браузера в режиме приложения, на Android — во WebView. Протоколы описаны в [docs/PROTOCOL.md](docs/PROTOCOL.md#русский), сборка — в [docs/BUILD.md](docs/BUILD.md#русский).
+
+### Благодарности
+
+SyncPods — независимая реализация на Go, построенная на том, что люди выяснили и открыто опубликовали: [LibrePods](https://github.com/kavishdevar/librepods) (автор — Kavish Devar: протокол управления AirPods, настройки слуха, зашифрованный заряд и подход для Android), [OpenPods](https://github.com/adolfintel/OpenPods) и [AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop) (Bluetooth-трансляции) и [furiousMAC/continuity](https://github.com/furiousMAC/continuity) (сообщения Apple Continuity). Спасибо! Подробнее — в [docs/PROTOCOL.md](docs/PROTOCOL.md#благодарности).
 
 ### Поддержать проект
 

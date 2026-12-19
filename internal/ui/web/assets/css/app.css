@@ -311,6 +311,7 @@ input[type="range"].center { --p: 50%; }
 select.input { padding-right: 28px; }
 .input.mono { font-family: var(--mono); font-size: 12.5px; }
 code.mono { font-family: var(--mono); font-size: 12.5px; user-select: all; overflow-wrap: anywhere; }
+code.keycode { display: block; flex: 1; min-width: 0; padding: 7px 11px; border-radius: 9px; background: var(--fill); line-height: 1.45; word-break: break-all; }
 
 /* Hearing aid audiogram: dB HL per frequency, one line per ear. */
 .audiogram { display: grid; grid-template-columns: auto repeat(8, minmax(0, 1fr)); gap: 4px; align-items: center; }
@@ -602,6 +603,7 @@ html[data-theme="dark"] .st.exp { color: #ffb340; }
 
 @media (max-width: 760px) {
   .app { grid-template-columns: 1fr; }
+  .btn.icon-narrow { font-size: 0; gap: 0; padding: 6px 9px; }
   .sidebar { display: none; }
   .app.menu .sidebar { display: flex; border-right: 0; background: var(--bg); backdrop-filter: none; padding: 8px 14px 24px; }
   .app.menu .content { display: none; }

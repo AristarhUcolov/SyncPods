@@ -1,4 +1,12 @@
-# How SyncPods talks to AirPods
+# How SyncPods talks to AirPods · Как SyncPods общается с AirPods
+
+[English](#english) · [Русский](#русский)
+
+---
+
+## English
+
+<sub><a href="#русский">Русский ↓</a></sub>
 
 AirPods speak three languages besides audio. SyncPods implements them from
 scratch in Go, after the public reverse-engineering work of the community
@@ -11,7 +19,7 @@ observed behaviour, and firmware updates can change it.
 | **AAP**, the Apple Accessory Protocol, over Bluetooth Classic L2CAP | noise control, conversation awareness, rename, exact battery, ear detection events, firmware and serial numbers, head tracking, press and call settings, equalizer, sleep detection, charge limit, the keys | an open L2CAP channel to the connected AirPods | Linux; Android when the phone allows it |
 | **ATT**, the Attribute Protocol, over Bluetooth Classic L2CAP | Transparency customization, Conversation Boost, hearing aid audiogram, Loud Sound Reduction | the host must present Apple's Device ID | Linux |
 
-## 1. BLE advertisements
+### 1. BLE advertisements
 
 AirPods advertise manufacturer-specific data with Apple's company ID
 `0x004C`. The payload is a list of Continuity messages (type, length,
@@ -63,7 +71,7 @@ ignored. Code: `internal/core/keys.go`.
 SPK1-<Bluetooth address, 12 hex digits>-<IRK, 32 hex digits>[-<encryption key, 32 hex digits>]
 ```
 
-## 2. AAP, the Apple Accessory Protocol
+### 2. AAP, the Apple Accessory Protocol
 
 The control channel is an L2CAP connection on **PSM `0x1001`** to the
 connected AirPods (Bluetooth Classic, not BLE). Their SDP records list the
@@ -76,7 +84,7 @@ SyncPods recognizes AirPods with a custom name. Code: `internal/aap`.
 | Android | `BluetoothSocket`'s hidden constructor (its shape changed between releases), falling back to the hidden `BluetoothDevice.createL2capSocket(int)` (`AapSocket.kt`). Android 17, Pixel phones with the March 2026 update of Android 16 and OnePlus, OPPO and realme phones with Android 16 accept PSM `0x1001` without root; older stacks usually refuse it, and then only root (a patched stack) helps. SyncPods detects this and says so in the app. |
 | Windows | not possible: Windows gives apps RFCOMM and BLE, but no Classic L2CAP. It would take a kernel driver. Settings changed elsewhere stay stored in the AirPods. |
 
-### Session start
+#### Session start
 
 1. Handshake, always first:
    `00 00 04 00 01 00 02 00 00 00 00 00 00 00 00 00`
@@ -86,7 +94,7 @@ SyncPods recognizes AirPods with a custom name. Code: `internal/aap`.
 3. Subscribe to notifications: `04 00 04 00 0F 00 FF FF FF FF`.
 4. Ask for the proximity keys: `04 00 04 00 30 00 05 00`.
 
-### Packet format
+#### Packet format
 
 Every packet after the handshake is:
 
@@ -109,7 +117,7 @@ Every packet after the handshake is:
 | `0x004D` | → | host features |
 | `0x0063` | ↔ | equalizer (recent firmware): [`05 00 01`, state, bass, mids, treble]; state `02` custom, `01` the AirPods' own tuning; bands 0–100, 50 is flat |
 
-### Settings (opcode `0x0009`)
+#### Settings (opcode `0x0009`)
 
 Booleans are `01` = on, `02` = off. Values are padded to four bytes.
 
@@ -141,7 +149,7 @@ The AirPods report settings with the same packet, also when a setting
 changes on the AirPods themselves (a long press, another device), so the
 app shows the real state.
 
-### Head tracking
+#### Head tracking
 
 Start:
 `04 00 04 00 17 00 00 00 10 00 10 00 08 A1 02 42 0B 08 0E 10 02 1A 05 01 40 9C 00 00`
@@ -163,7 +171,7 @@ counts swings above ±400 that alternate direction, and needs three of them
 within two seconds, with one direction clearly stronger than the other.
 Values above 6000 are calibration noise and are skipped.
 
-## 3. ATT: hearing settings
+### 3. ATT: hearing settings
 
 Some settings live in attributes that the AirPods serve with the Attribute
 Protocol (the protocol behind BLE GATT), here over a Bluetooth Classic
@@ -203,7 +211,7 @@ The app shows one amplification and a left/right balance: left =
 amplification − balance / 2, right = amplification + balance / 2, so
 reading back gives the same two values.
 
-## 4. What no protocol can give
+### 4. What no protocol can give
 
 Some iPhone features run on Apple's servers or inside iOS, not in the
 AirPods: Apple Account pairing and iCloud sync, automatic switching between
@@ -212,7 +220,7 @@ and Apple's spatial audio renderer. The AirPods do not offer them to other
 systems, so no app can. The *Features* page in SyncPods lists honestly what
 works on each system.
 
-## Credits
+### Credits
 
 The protocol knowledge comes from people who published their research:
 
@@ -227,3 +235,242 @@ The protocol knowledge comes from people who published their research:
 
 SyncPods shares no code with these projects; it is an independent
 implementation in Go.
+
+---
+
+## Русский
+
+<sub><a href="#english">English ↑</a></sub>
+
+Кроме звука, AirPods говорят на трёх языках. SyncPods реализует их с нуля на
+Go по открытым исследованиям сообщества (см. «Благодарности» в конце). Apple
+не публикует ни один из них, поэтому всё описанное здесь — наблюдаемое
+поведение, и обновления прошивки могут его изменить.
+
+| Канал | Что передаёт | Что нужно | Где SyncPods его использует |
+|---|---|---|---|
+| **BLE-трансляции** (сообщение Apple «proximity pairing») | заряд каждого наушника и кейса (шагами по 10 %; точный — с ключом AirPods), зарядка, положение в ухе, открытая крышка, модель, цвет | ничего: их может прочитать любой рядом | Windows, Linux, Android |
+| **AAP**, Apple Accessory Protocol, поверх Bluetooth Classic L2CAP | управление шумом, адаптация к разговору, переименование, точный заряд, события датчиков уха, прошивка и серийные номера, отслеживание головы, настройки нажатий и звонков, эквалайзер, распознавание сна, предел зарядки, ключи | открытый канал L2CAP к подключённым AirPods | Linux; Android, если телефон позволяет |
+| **ATT**, Attribute Protocol, поверх Bluetooth Classic L2CAP | своя настройка прозрачности, усиление разговора, аудиограмма слухового аппарата, снижение громких звуков | хост должен представляться с Device ID Apple | Linux |
+
+### 1. BLE-трансляции
+
+AirPods транслируют данные производителя с идентификатором компании Apple
+`0x004C`. Полезная нагрузка — список сообщений Continuity (тип, длина,
+данные); AirPods и Beats отправляют тип `0x07`, «proximity pairing». Код:
+`internal/ble/proximity.go`.
+
+Смещения внутри сообщения `0x07`:
+
+| Смещение | Значение |
+|---|---|
+| 0 | тип, `0x07` |
+| 1 | длина, обычно `0x19` |
+| 2 | `0x01`, если наушники сопряжены с каким-либо устройством |
+| 3–4 | идентификатор продукта, little-endian (`0x0E 0x20` → `0x200E`, AirPods Pro) |
+| 5 | состояние: `0x20` — транслирующий наушник левый, `0x40` — он в кейсе, `0x04` — оба в кейсе, `0x02` — транслирующий наушник в ухе, `0x08` — другой наушник в ухе |
+| 6 | заряд: младший полубайт — транслирующий наушник, старший — другой (`0`–`10` → 0–100 %, `0xF` — неизвестно) |
+| 7 | младший полубайт — заряд кейса; старший — флаги зарядки (`0x1` транслирующий наушник, `0x2` другой, `0x4` кейс) |
+| 8 | крышка: биты 0–2 считают открытия, сброшенный бит 3 — крышка открыта |
+| 9 | цвет |
+| 10 | состояние подключения |
+| 11–26 | зашифрованная часть (точный заряд и другое; нужен ключ, см. ниже) |
+
+Поскольку «транслирующий наушник» меняется, SyncPods сопоставляет значения
+левого и правого по биту состояния `0x20`.
+
+**Какие AirPods мои?** AirPods используют распознаваемый приватный адрес
+(resolvable private address), который меняется каждые несколько минут. По
+AAP (раздел 2) SyncPods запрашивает *Identity Resolving Key*; с ним
+`ble.ResolveRPA` проверяет адрес стандартной функцией `ah()` из
+спецификации Bluetooth Core (Vol 3, Part H, 2.2.2) — так ваши AirPods
+отличаются от AirPods на соседнем сиденье. Без ключа (Windows без кода
+ключей или до первого подключения по AAP) SyncPods сопоставляет по модели и
+силе сигнала.
+
+**Точный заряд.** Зашифрованная часть (байты 11–26) — один блок AES-128,
+зашифрованный в режиме ECB *ключом шифрования* AirPods (второй ключ из
+раздела 2). После расшифровки байт 1 содержит транслирующий наушник, байт 2 —
+другой наушник, байт 3 — кейс: бит 7 — зарядка, биты 0–6 — заряд в процентах
+(`0xFF` или больше 100 — неизвестно). Неверный ключ даёт случайные байты,
+поэтому SyncPods принимает результат, только если каждый уровень отличается
+от открытого значения не больше чем на 10 пунктов и хотя бы один уровень
+можно сравнить. Код: `internal/ble/decrypt.go`.
+
+**Коды ключей.** Windows не может открыть канал управления, поэтому не может
+запросить ключи. SyncPods на Linux или Android показывает их в виде кода
+ключей, который нужно ввести на Windows (*Устройства → Ключи AirPods*);
+пробелы и регистр букв не важны. Код: `internal/core/keys.go`.
+
+```
+SPK1-<Bluetooth-адрес, 12 hex-цифр>-<IRK, 32 hex-цифры>[-<ключ шифрования, 32 hex-цифры>]
+```
+
+### 2. AAP — Apple Accessory Protocol
+
+Канал управления — соединение L2CAP на **PSM `0x1001`** с подключёнными
+AirPods (Bluetooth Classic, не BLE). В их записях SDP есть UUID сервиса
+`74ec2172-0bad-4d01-8f77-997b2be0722a` — по нему SyncPods узнаёт AirPods,
+которым дали своё имя. Код: `internal/aap`.
+
+| Система | Как открывается канал |
+|---|---|
+| Linux | обычный сокет `AF_BLUETOOTH` / `BTPROTO_L2CAP` `SOCK_SEQPACKET`, уровень безопасности medium, без root (`internal/platform/linux/l2cap.go`) |
+| Android | скрытый конструктор `BluetoothSocket` (его сигнатура менялась между версиями), а если не вышло — скрытый `BluetoothDevice.createL2capSocket(int)` (`AapSocket.kt`). Android 17, Pixel с мартовским обновлением Android 16 (2026) и OnePlus, OPPO и realme с Android 16 принимают PSM `0x1001` без root; более старые стеки обычно отказывают, и тогда помогает только root (пропатченный стек). SyncPods это определяет и сообщает в приложении. |
+| Windows | невозможно: Windows даёт приложениям RFCOMM и BLE, но не Classic L2CAP. Для этого нужен драйвер ядра. Настройки, изменённые в другом месте, остаются в AirPods. |
+
+#### Начало сеанса
+
+1. Рукопожатие, всегда первым:
+   `00 00 04 00 01 00 02 00 00 00 00 00 00 00 00 00`
+2. Возможности хоста (`04 00 04 00 4D 00 FF 00 00 00 00 00 00 00`): включают
+   функции, которые открывает iPhone, например события адаптации к разговору
+   и адаптивный звук.
+3. Подписка на уведомления: `04 00 04 00 0F 00 FF FF FF FF`.
+4. Запрос ключей близости: `04 00 04 00 30 00 05 00`.
+
+#### Формат пакетов
+
+Каждый пакет после рукопожатия выглядит так:
+
+```
+04 00 04 00 | код операции (uint16, little-endian) | данные
+```
+
+| Код | Направление | Значение |
+|---|---|---|
+| `0x0004` | ← | заряд: `count`, затем `count ×` [компонент, `01`, заряд %, состояние, `01`]; компонент `01` единственный, `02` правый, `04` левый, `08` кейс; состояние `01` заряжается, `02` разряжается, `04` отключён, `05` оптимизированная зарядка (на зарядке, но заряд придержан) |
+| `0x0006` | ← | датчики уха: [основной наушник, второй наушник], каждый `00` в ухе, `01` не в ухе, `02` в кейсе |
+| `0x0009` | ↔ | настройка (см. ниже): [id, v0, v1, v2, v3] |
+| `0x000F` | → | подписка на уведомления |
+| `0x0017` | ↔ | отслеживание головы: запросы старта и остановки и отсчёты ориентации |
+| `0x0019` | ← | нажатие на ножку (когда нажатия обрабатывает хост): [тип, наушник]; тип `05` одиночное, `06` двойное, `07` тройное, `08` долгое; наушник `01` левый, `02` правый |
+| `0x001A` | → | переименование: [`01`, длина, `00`, имя в UTF-8], не больше 32 байт |
+| `0x001D` | ← | сведения об устройстве: строки, разделённые NUL (имя, номер модели, производитель, серийные номера, версии прошивки). Номер модели (`A2084`, …) называет модель, если трансляция этого ещё не сделала. |
+| `0x0030` / `0x0031` | → / ← | запрос / ответ ключей близости: `count`, затем `count ×` [тип, `00`, длина, `00`, ключ]; тип `01` IRK, `04` ключ шифрования |
+| `0x004B` | ← | адаптация к разговору: последний байт — уровень речи (1–2 вы начали говорить, 3+ перестали, 8–9 возврат к обычному) |
+| `0x004D` | → | возможности хоста |
+| `0x0063` | ↔ | эквалайзер (свежая прошивка): [`05 00 01`, состояние, низкие, средние, высокие]; состояние `02` своя настройка, `01` собственная настройка AirPods; полосы 0–100, 50 — без изменений |
+
+#### Настройки (код `0x0009`)
+
+Логические значения: `01` — вкл., `02` — выкл. Значения дополняются до
+четырёх байт.
+
+| ID | Настройка | Значения |
+|---|---|---|
+| `0x01` | микрофон | `00` автоматически, `01` всегда правый, `02` всегда левый |
+| `0x0A` | автоматическое определение уха | логическое |
+| `0x0D` | режим прослушивания | `01` выкл., `02` шумоподавление, `03` прозрачность, `04` адаптивный |
+| `0x17` | скорость нажатия | `00` по умолчанию, `01` медленнее, `02` ещё медленнее |
+| `0x18` | длительность нажатия и удержания | `00` по умолчанию, `01` короче, `02` ещё короче |
+| `0x1A` | режимы, между которыми переключает удержание | битовая маска: `01` выкл., `02` шумоподавление, `04` прозрачность, `08` адаптивный |
+| `0x1B` | шумоподавление с одним наушником | логическое |
+| `0x1F` | громкость сигналов | 0 – 100 |
+| `0x23` | длительность свайпа громкости | `00` по умолчанию, `01` дольше, `02` ещё дольше |
+| `0x24` | управление звонками | `00 03`: одно нажатие выключает микрофон, два — завершают звонок (по умолчанию); `00 02`: одно нажатие завершает звонок, два — выключают микрофон |
+| `0x25` | свайп громкости | логическое |
+| `0x26` | персонализированная громкость | логическое |
+| `0x28` | адаптация к разговору | логическое |
+| `0x2C` | слуховой аппарат | [настроен, включён], логические; вместе с ним SyncPods отправляет `0x33` |
+| `0x2E` | сила адаптивного звука | 0 (меньше шума) – 100 (больше) |
+| `0x2F` | свайп для управления усилением (слуховой аппарат) | логическое |
+| `0x31` | звуки зарядного кейса | логическое |
+| `0x33` | помощь слуху | логическое |
+| `0x34` | разрешить «выкл.» среди режимов прослушивания | логическое |
+| `0x35` | распознавание сна | логическое |
+| `0x3B` | оптимизированный предел зарядки | логическое |
+
+AirPods сообщают настройки тем же пакетом, в том числе когда настройка
+меняется на самих AirPods (долгое нажатие, другое устройство), поэтому
+приложение показывает настоящее состояние.
+
+#### Отслеживание головы
+
+Старт:
+`04 00 04 00 17 00 00 00 10 00 10 00 08 A1 02 42 0B 08 0E 10 02 1A 05 01 40 9C 00 00`
+
+Стоп:
+`04 00 04 00 17 00 00 00 10 00 11 00 08 7E 10 02 42 0B 08 4E 10 02 1A 05 01 00 00 00 00`
+
+Отсчёты приходят пакетами `0x0017`; SyncPods читает три значения ориентации
+по смещениям 43, 45 и 47 и два ускорения по смещениям 51 и 53 (знаковые
+16-битные, little-endian). Эта часть экспериментальная.
+
+Вид головы калибруется по первым отсчётам и превращает второе и третье
+значения ориентации в углы: наклон (pitch) = (o2 + o3) / 2 и поворот (yaw) =
+(o2 − o3) / 2, где 32000 — это 180°.
+
+Жесты головой (кивнуть, чтобы ответить на звонок, покачать головой, чтобы
+отклонить) берутся из значений по смещениям 51 (из стороны в сторону) и 53
+(вверх-вниз). SyncPods сглаживает их, считает качания сильнее ±400 с
+чередованием направления и требует трёх таких качаний за две секунды, причём
+одно направление должно быть явно сильнее другого. Значения больше 6000 —
+шум калибровки, они пропускаются.
+
+### 3. ATT: настройки слуха
+
+Некоторые настройки хранятся в атрибутах, которые AirPods отдают по Attribute
+Protocol (протокол, на котором работает BLE GATT), здесь — по каналу
+Bluetooth Classic L2CAP на **PSM `0x001F`**. AirPods отвечают только хостам,
+которые представляются с Device ID Apple (производитель `0x004C`); на Linux
+это строка `DeviceID = bluetooth:004C:0000:0000` в `/etc/bluetooth/main.conf`,
+которую SyncPods определяет по modalias адаптера. Код: `internal/att`,
+`internal/core/att.go`.
+
+Дескрипторы (handles) — 16-битные, little-endian. SyncPods использует чтение
+(`0A handle` → `0B value`), запись (`12 handle value` → `13`), уведомления
+(`1B handle value`) и индикации (`1D`, подтверждаются `1E`); ошибки приходят
+как `01 request handle code`. Чтобы подписаться, SyncPods пишет `01` в
+дескриптор, следующий за значением (его конфигурацию клиента). Запросы от
+AirPods отклоняются: поиск — с «attribute not found» (`0x0A`), остальное — с
+«request not supported» (`0x06`).
+
+| Дескриптор | Значение |
+|---|---|
+| `0x0018` | своя настройка прозрачности (100 или 104 байта) |
+| `0x001B` | снижение громких звуков: `01` вкл., `00` выкл. (уведомлений не шлёт) |
+| `0x002A` | слуховой аппарат (104 байта или больше) |
+
+Оба больших значения — 32-битные числа с плавающей точкой (little-endian) в
+одной раскладке: 4-байтовый заголовок, левое ухо со смещения 4, правое — со
+смещения 52 и, на новой прошивке, усиление собственного голоса со
+смещения 100. Каждое ухо — двенадцать чисел: восемь полос эквалайзера,
+усиление (−1 … 1), тон (−1 темнее … 1 ярче), усиление разговора (1 или 0) и
+подавление окружающего шума (0 … 1).
+
+- В прозрачности заголовок — число, 1 = своя настройка включена.
+- В слуховом аппарате заголовок равен `02 02 60 00` (SyncPods, как и iPhone,
+  пишет `64` в его третий байт), а восемь полос эквалайзера — это
+  аудиограмма: потеря слуха в дБ HL на частотах 250, 500, 1000, 2000, 3000,
+  4000, 6000 и 8000 Гц. Байты, которые SyncPods не знает, записываются
+  обратно такими, какими были прочитаны.
+
+Приложение показывает одно усиление и баланс левый/правый: левое = усиление −
+баланс / 2, правое = усиление + баланс / 2, поэтому при обратном чтении
+получаются те же два значения.
+
+### 4. Чего не даёт ни один протокол
+
+Некоторые функции iPhone работают на серверах Apple или внутри iOS, а не в
+AirPods: привязка к Apple Account и синхронизация iCloud, автопереключение
+между устройствами Apple, «Локатор», Siri, «Здоровье», обновление прошивки,
+живой перевод и движок пространственного аудио Apple. AirPods не предлагают
+их другим системам, поэтому их не может дать ни одно приложение. Раздел
+«Возможности» в SyncPods честно показывает, что работает в каждой системе.
+
+### Благодарности
+
+Знания о протоколах получены от людей, которые опубликовали свои
+исследования:
+
+- [LibrePods](https://github.com/kavishdevar/librepods) (прежде
+  «AirPods Like Normal», автор — Kavish Devar): пакеты AAP, атрибуты слуха,
+  зашифрованный заряд и подход к сокетам на Android;
+- [OpenPods](https://github.com/adolfintel/OpenPods) и
+  [AirPodsDesktop](https://github.com/SpriteOvO/AirPodsDesktop): формат
+  BLE-трансляций;
+- [furiousMAC/continuity](https://github.com/furiousMAC/continuity): типы
+  сообщений Apple Continuity.
+
+SyncPods не использует код этих проектов: это независимая реализация на Go.
