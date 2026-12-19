@@ -1,0 +1,73 @@
+;
+; SyncPodsAAP.inf: the SyncPods AirPods control channel driver.
+;
+; Part of SyncPods, https://github.com/AristarhUcolov/SyncPods
+; License: GNU GPL v3.0 (see LICENSE in the repository root).
+;
+; Windows creates a device node for the AirPods control service (AAP,
+; UUID 74ec2172-0bad-4d01-8f77-997b2be0722a) of every paired AirPods or
+; Beats device; this driver serves those nodes.
+;
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Bluetooth
+ClassGuid   = {e0cbf06c-cd8b-4647-bb8a-263b43f0f974}
+Provider    = %Provider%
+CatalogFile = SyncPodsAAP.cat
+DriverVer   = 01/01/2026,1.0.0.0 ; replaced by stampinf at build time
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+SyncPodsAAP.sys = 1,,
+
+[Manufacturer]
+%Manufacturer% = SyncPods,NT$ARCH$.10.0...16299
+
+[SyncPods.NT$ARCH$.10.0...16299]
+%DeviceDesc% = SyncPodsAAP_Install, BTHENUM\{74ec2172-0bad-4d01-8f77-997b2be0722a}
+
+[SyncPodsAAP_Install.NT]
+CopyFiles = SyncPodsAAP_Files
+
+[SyncPodsAAP_Files]
+SyncPodsAAP.sys
+
+[SyncPodsAAP_Install.NT.HW]
+AddReg = SyncPodsAAP_Access
+
+; System and administrators: full access. Signed-in users: read and write,
+; so that SyncPods can open the channel without administrator rights.
+; FILE_DEVICE_SECURE_OPEN (0x100) applies these rights to "\aap" as well.
+[SyncPodsAAP_Access]
+HKR,,Security,,"D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GRGW;;;IU)"
+HKR,,DeviceCharacteristics,0x10001,0x100
+
+[SyncPodsAAP_Install.NT.Services]
+AddService = SyncPodsAAP,0x00000002,SyncPodsAAP_Service
+
+[SyncPodsAAP_Service]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1 ; SERVICE_KERNEL_DRIVER
+StartType     = 3 ; SERVICE_DEMAND_START
+ErrorControl  = 1 ; SERVICE_ERROR_NORMAL
+ServiceBinary = %13%\SyncPodsAAP.sys
+
+[SyncPodsAAP_Install.NT.Wdf]
+KmdfService = SyncPodsAAP,SyncPodsAAP_Wdf
+
+[SyncPodsAAP_Wdf]
+KmdfLibraryVersion = $KMDFVERSION$
+
+[Strings]
+Provider     = "SyncPods"
+Manufacturer = "SyncPods"
+DiskName     = "SyncPods AirPods driver"
+DeviceDesc   = "SyncPods AirPods control channel"
+ServiceDesc  = "SyncPods AirPods control channel driver"

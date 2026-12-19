@@ -547,6 +547,9 @@ function noiseSelector() {
 }
 
 // Explains why device controls are unavailable.
+// The Windows driver guide, opened at the reader's language.
+const driverGuideURL = () => `${S.meta.links.repo}/blob/main/docs/DRIVER.md` + (S.lang === 'ru' ? '#' + encodeURIComponent('русский') : '');
+
 function aapNotice() {
   const holder = h('div');
   bind((s) => {
@@ -555,8 +558,9 @@ function aapNotice() {
     // Also after a failed attempt: Android only knows when it tries.
     if (d && (!s.caps.aap || (d.aap === 'unavailable' && d.aapError))) {
       const note = s.caps.aapNote || s.platform;
-      n = notice('gray', 'info', t('aap.unsupported.t'), has('aap.unsupported.' + note) ? t('aap.unsupported.' + note) : t('aap.unsupported.generic'),
-        [btn(t('aap.learnMore'), () => go('features'), 'gray small')]);
+      const actions = [btn(t('aap.learnMore'), () => go('features'), 'gray small')];
+      if (note.startsWith('windows')) actions.push(btn(t('aap.driverGuide'), () => open(driverGuideURL()), 'gray small'));
+      n = notice('gray', 'info', t('aap.unsupported.t'), has('aap.unsupported.' + note) ? t('aap.unsupported.' + note) : t('aap.unsupported.generic'), actions);
     } else if (d && !d.connected) {
       n = notice('gray', 'bluetooth', t('aap.notConnected.t'), t('aap.notConnected.d'));
     } else if (d && d.aap === 'connecting') {

@@ -86,10 +86,16 @@ func findRadio() (bool, string) {
 	return true, name
 }
 
-// listDevices returns the remembered and connected Classic devices.
-func listDevices() []platform.Device {
+// listDevices returns the remembered and connected Classic devices. The AAP
+// service nodes add what the Bluetooth API leaves out: whether a device is
+// AirPods or Beats, and its exact model.
+func listDevices(nodes []aapNode) []platform.Device {
 	if procFindFirstDevice.Find() != nil {
 		return nil
+	}
+	services := map[string]aapNode{}
+	for _, n := range nodes {
+		services[n.Address] = n
 	}
 	p := btSearchParams{
 		Size:                uint32(unsafe.Sizeof(btSearchParams{})),
@@ -106,16 +112,20 @@ func listDevices() []platform.Device {
 	var out []platform.Device
 	for {
 		name := windows.UTF16ToString(info.Name[:])
+		address := formatAddress(info.Address)
 		major := (info.ClassOfDevice >> 8) & 0x1F
 		audio := major == 0x04
-		apple := models.LooksLikeAppleAudio(name)
-		if audio || apple {
+		node, hasAAP := services[address]
+		apple := models.LooksLikeAppleAudio(name) || node.appleProduct() != 0
+		if audio || apple || hasAAP {
 			out = append(out, platform.Device{
-				Address:   formatAddress(info.Address),
+				Address:   address,
 				Name:      name,
 				Connected: info.Connected != 0,
 				Paired:    info.Authenticated != 0 || info.Remembered != 0,
 				Apple:     apple,
+				ProductID: node.appleProduct(),
+				AAP:       hasAAP,
 				Audio:     audio || apple,
 			})
 		}
@@ -145,8 +155,13 @@ func (b *Backend) classicLoop(ctx context.Context, events chan<- platform.Event)
 			b.radioChecked = true
 		})
 
+		nodes := aapNodes()
+		if !b.updateAAPDriver(ctx, nodes, events) {
+			return
+		}
+
 		seen := map[string]bool{}
-		for _, d := range listDevices() {
+		for _, d := range listDevices(nodes) {
 			seen[d.Address] = true
 			if old, ok := known[d.Address]; ok && old == d {
 				continue
@@ -175,5 +190,25 @@ func (b *Backend) classicLoop(ctx context.Context, events chan<- platform.Event)
 			return
 		case <-tick.C:
 		}
+	}
+}
+
+// updateAAPDriver notices the SyncPods driver being installed, removed or
+// blocked, and asks the engine to read Caps again. False when ctx ended.
+func (b *Backend) updateAAPDriver(ctx context.Context, nodes []aapNode, events chan<- platform.Event) bool {
+	ok, note := aapDriverState(aapDriverInstalled(), nodes)
+	b.mu.Lock()
+	changed := ok != b.aapOK || note != b.aapNote
+	b.aapOK, b.aapNote = ok, note
+	b.mu.Unlock()
+	if !changed {
+		return true
+	}
+	b.log.Info("SyncPods driver", "ready", ok, "note", note)
+	select {
+	case events <- platform.CapsChanged{}:
+		return true
+	case <-ctx.Done():
+		return false
 	}
 }

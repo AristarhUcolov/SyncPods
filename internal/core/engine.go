@@ -467,6 +467,20 @@ func (e *Engine) handleEvent(ev platform.Event) {
 		}
 		e.applyWatchLocked()
 		e.startATTLocked()
+		// A driver (Windows) can make the control channel available, or take
+		// it away, while the AirPods stay connected.
+		if e.dev != nil && e.dev.Connected {
+			switch {
+			case caps.AAP && e.dev.AAP == AAPUnavailable:
+				if d, ok := e.classic[e.dev.Address]; ok {
+					e.stopAAPLocked()
+					e.startAAPIfPossibleLocked(d)
+				}
+			case !caps.AAP && e.session != nil:
+				e.stopAAPLocked()
+				e.dev.AAP, e.dev.AAPError = AAPUnavailable, ""
+			}
+		}
 		e.mu.Unlock()
 		e.changed()
 	}

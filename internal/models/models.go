@@ -183,7 +183,7 @@ func All() []Model {
 }
 
 // GuessFromName guesses a model from a classic Bluetooth device name such as
-// "Artur's AirPods Pro". It is only a fallback when neither the DID record nor
+// "Alex's AirPods Pro". It is only a fallback when neither the DID record nor
 // the BLE advertisement is available, so it picks the most common generation.
 func GuessFromName(name string) (Model, bool) {
 	n := strings.ToLower(name)

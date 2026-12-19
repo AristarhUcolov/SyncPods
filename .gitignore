@@ -4,6 +4,11 @@
 /SyncPods.exe
 *.test
 
+# Windows driver (Visual Studio / WDK)
+/driver/windows/build/
+/driver/windows/.vs/
+*.vcxproj.user
+
 # Android
 /android/app/libs/*.aar
 /android/app/libs/*.jar

@@ -167,13 +167,13 @@ func TestCustomEQ(t *testing.T) {
 
 func TestParseDeviceInfo(t *testing.T) {
 	payload := []byte{0x02, 0xed, 0x00, 0x04, 0x00}
-	for _, s := range []string{"Artur's AirPods Pro", "A2084", "Apple Inc.", "GX8ZQ1ABCDEF",
+	for _, s := range []string{"Alex's AirPods Pro", "A2084", "Apple Inc.", "GX8ZQ1ABCDEF",
 		"6F21", "6F21", "1.0.0", "com.apple.accessory.updater.app.71", "H1ABCDEFG0123", "H1ABCDEFG0124"} {
 		payload = append(payload, s...)
 		payload = append(payload, 0)
 	}
 	info := ParseDeviceInfo(payload)
-	if info.Name != "Artur's AirPods Pro" {
+	if info.Name != "Alex's AirPods Pro" {
 		t.Errorf("name = %q", info.Name)
 	}
 	if info.ModelNumber != "A2084" || info.Manufacturer != "Apple Inc." {

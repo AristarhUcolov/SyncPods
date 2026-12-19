@@ -72,11 +72,11 @@ func TestBuildStatus(t *testing.T) {
 	}
 
 	pods := &core.Device{
-		Name: "Artur's AirPods Pro", Connected: true,
+		Name: "Alex's AirPods Pro", Connected: true,
 		Battery: core.Battery{Left: part(80, false), Right: part(75, true), Case: none, Single: none},
 	}
 	s = buildStatus(core.State{Language: "ru", Device: pods}, "Л 80% · П 75% ⚡")
-	if !s.Device || !s.Connected || s.Title != "Artur's AirPods Pro" || s.Text != "Л 80% · П 75% ⚡" {
+	if !s.Device || !s.Connected || s.Title != "Alex's AirPods Pro" || s.Text != "Л 80% · П 75% ⚡" {
 		t.Errorf("connected: %+v", s)
 	}
 	want := []statusPart{{Label: "Левый", Level: 80}, {Label: "Правый", Level: 75, Charging: true}}

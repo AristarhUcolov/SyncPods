@@ -8,8 +8,8 @@
 //   - Media keys, Core Audio volume/balance/peak meter, toast notifications.
 //
 // What it does not allow: user-mode L2CAP sockets. AAP (noise control,
-// rename, ...) therefore needs a kernel driver and is reported as
-// unsupported.
+// rename, ...) therefore goes through the SyncPods driver (driver/windows,
+// aapdriver.go); without it AAP is reported as unsupported.
 package win
 
 import (
@@ -17,7 +17,6 @@ import (
 	"log/slog"
 	"sync"
 
-	"github.com/AristarhUcolov/SyncPods/internal/aap"
 	"github.com/AristarhUcolov/SyncPods/internal/platform"
 )
 
@@ -39,26 +38,33 @@ type Backend struct {
 	radioGone    bool   // ...but it is not listed now (Bluetooth turned off)
 	bleOff       bool   // the BLE watcher reported that the radio is off
 	bleErr       string // other BLE watcher problems
+	aapOK        bool   // the SyncPods driver can open the control channel
+	aapNote      string // ...and if not, why (Caps.AAPNote)
 }
 
 // New creates the Windows backend.
 func New(log *slog.Logger) *Backend {
 	a := newAudioService(log)
-	return &Backend{
+	b := &Backend{
 		log:    log,
 		scanCh: make(chan bool, 1),
 		audio:  a,
 		media:  &mediaControl{audio: a},
 		toasts: newNotifier(log),
 	}
+	b.aapOK, b.aapNote = aapDriverState(aapDriverInstalled(), aapNodes())
+	return b
 }
 
 func (b *Backend) Name() string { return "windows" }
 
 func (b *Backend) Caps() platform.Caps {
+	b.mu.Lock()
+	aapOK, aapNote := b.aapOK, b.aapNote
+	b.mu.Unlock()
 	return platform.Caps{
-		AAP:           false,
-		AAPNote:       "windows",
+		AAP:           aapOK,
+		AAPNote:       aapNote,
 		BLE:           true,
 		Media:         true,
 		Volume:        true,
@@ -85,10 +91,6 @@ func (b *Backend) SetScanning(on bool) {
 	default:
 	}
 	b.scanCh <- on
-}
-
-func (b *Backend) OpenAAP(ctx context.Context, address string) (aap.Transport, error) {
-	return nil, platform.ErrNotSupported
 }
 
 func (b *Backend) Connect(ctx context.Context, address string) error { return platform.ErrNotSupported }

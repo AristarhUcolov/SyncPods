@@ -16,9 +16,9 @@ observed behaviour, and firmware updates can change it.
 | Channel | What it carries | Needs | Where SyncPods uses it |
 |---|---|---|---|
 | **BLE advertisements** (Apple "proximity pairing" message) | battery of each AirPod and the case (in 10 % steps; exact with the AirPods' key), charging, in-ear, lid open, model, color | nothing: anyone nearby can read them | Windows, Linux, Android |
-| **AAP**, the Apple Accessory Protocol, over Bluetooth Classic L2CAP | noise control, conversation awareness, rename, exact battery, ear detection events, firmware and serial numbers, head tracking, press and call settings, equalizer, sleep detection, charge limit, the keys | an open L2CAP channel to the connected AirPods | Linux; Android when the phone allows it |
+| **AAP**, the Apple Accessory Protocol, over Bluetooth Classic L2CAP | noise control, conversation awareness, rename, exact battery, ear detection events, firmware and serial numbers, head tracking, press and call settings, equalizer, sleep detection, charge limit, the keys | an open L2CAP channel to the connected AirPods | Linux; Android when the phone allows it; Windows with the SyncPods driver (experimental) |
 | **ATT**, the Attribute Protocol, over Bluetooth Classic L2CAP | Transparency customization, Conversation Boost, hearing aid audiogram, Loud Sound Reduction | the host must present Apple's Device ID | Linux |
-| **Device ID record** (SDP), read by the system | the exact model: vendor `0x004C`, product ID | a Bluetooth Classic connection | Linux (modalias); Android asks for it with the hidden `BluetoothDevice.sdpSearch()` and gets an `SdpDipRecord` broadcast |
+| **Device ID record** (SDP), read by the system | the exact model: vendor `0x004C`, product ID | a Bluetooth Classic connection | Linux (modalias); Windows (the device ID of the AirPods' AAP service: `…_VID&0001004C_PID&201B`); Android asks for it with the hidden `BluetoothDevice.sdpSearch()` and gets an `SdpDipRecord` broadcast |
 | **Hands-free battery report**, which the AirPods send the phone | one level for both AirPods, in 10 % steps | a hands-free connection | Android, while no broadcasts arrive (the level Android shows in its Bluetooth settings) |
 
 ### 1. BLE advertisements
@@ -64,8 +64,8 @@ bytes, so SyncPods accepts the result only when every level is within
 10 points of the clear value and at least one level can be compared.
 Code: `internal/ble/decrypt.go`.
 
-**Key codes.** Windows can't open the control channel, so it can't ask
-for the keys. SyncPods on Linux or Android shows them as a key code to
+**Key codes.** Windows without the SyncPods driver can't open the control
+channel, so it can't ask for the keys. SyncPods on Linux or Android shows them as a key code to
 enter on Windows (*Devices → AirPods Keys*); spaces and letter case are
 ignored. Code: `internal/core/keys.go`.
 
@@ -84,7 +84,7 @@ SyncPods recognizes AirPods with a custom name. Code: `internal/aap`.
 |---|---|
 | Linux | a normal `AF_BLUETOOTH` / `BTPROTO_L2CAP` `SOCK_SEQPACKET` socket, security level medium, no root (`internal/platform/linux/l2cap.go`) |
 | Android | `BluetoothSocket`'s hidden constructor (its shape changed between releases), falling back to the hidden `BluetoothDevice.createL2capSocket(int)` (`AapSocket.kt`). Android 17, Pixel phones with the March 2026 update of Android 16 and OnePlus, OPPO and realme phones with Android 16 accept PSM `0x1001` without root; older stacks usually refuse it, and then only root (a patched stack) helps. SyncPods detects this and says so in the app. |
-| Windows | not possible: Windows gives apps RFCOMM and BLE, but no Classic L2CAP. It would take a kernel driver. Settings changed elsewhere stay stored in the AirPods. |
+| Windows | Windows gives apps RFCOMM and BLE, but no Classic L2CAP, so the experimental SyncPods kernel driver opens the channel (`driver/windows`, see [DRIVER.md](DRIVER.md); `internal/platform/win/aapdriver.go`). Without the driver, settings changed elsewhere stay stored in the AirPods. |
 
 #### Session start
 
@@ -252,9 +252,9 @@ Go по открытым исследованиям сообщества (см. 
 | Канал | Что передаёт | Что нужно | Где SyncPods его использует |
 |---|---|---|---|
 | **BLE-трансляции** (сообщение Apple «proximity pairing») | заряд каждого наушника и кейса (шагами по 10 %; точный — с ключом AirPods), зарядка, положение в ухе, открытая крышка, модель, цвет | ничего: их может прочитать любой рядом | Windows, Linux, Android |
-| **AAP**, Apple Accessory Protocol, поверх Bluetooth Classic L2CAP | управление шумом, адаптация к разговору, переименование, точный заряд, события датчиков уха, прошивка и серийные номера, отслеживание головы, настройки нажатий и звонков, эквалайзер, распознавание сна, предел зарядки, ключи | открытый канал L2CAP к подключённым AirPods | Linux; Android, если телефон позволяет |
+| **AAP**, Apple Accessory Protocol, поверх Bluetooth Classic L2CAP | управление шумом, адаптация к разговору, переименование, точный заряд, события датчиков уха, прошивка и серийные номера, отслеживание головы, настройки нажатий и звонков, эквалайзер, распознавание сна, предел зарядки, ключи | открытый канал L2CAP к подключённым AirPods | Linux; Android, если телефон позволяет; Windows с драйвером SyncPods (экспериментальный) |
 | **ATT**, Attribute Protocol, поверх Bluetooth Classic L2CAP | своя настройка прозрачности, усиление разговора, аудиограмма слухового аппарата, снижение громких звуков | хост должен представляться с Device ID Apple | Linux |
-| **Запись Device ID** (SDP), её читает система | точная модель: производитель `0x004C`, ID продукта | подключение Bluetooth Classic | Linux (modalias); Android запрашивает её скрытым `BluetoothDevice.sdpSearch()` и получает широковещательное сообщение с `SdpDipRecord` |
+| **Запись Device ID** (SDP), её читает система | точная модель: производитель `0x004C`, ID продукта | подключение Bluetooth Classic | Linux (modalias); Windows (ID устройства службы AAP у AirPods: `…_VID&0001004C_PID&201B`); Android запрашивает её скрытым `BluetoothDevice.sdpSearch()` и получает широковещательное сообщение с `SdpDipRecord` |
 | **Заряд по профилю hands-free**, который AirPods сообщают телефону | один уровень для обоих наушников, шагами по 10 % | подключение по hands-free | Android, пока нет трансляций (тот же уровень, что в настройках Bluetooth Android) |
 
 ### 1. BLE-трансляции
@@ -301,8 +301,8 @@ AAP (раздел 2) SyncPods запрашивает *Identity Resolving Key*; �
 от открытого значения не больше чем на 10 пунктов и хотя бы один уровень
 можно сравнить. Код: `internal/ble/decrypt.go`.
 
-**Коды ключей.** Windows не может открыть канал управления, поэтому не может
-запросить ключи. SyncPods на Linux или Android показывает их в виде кода
+**Коды ключей.** Windows без драйвера SyncPods не может открыть канал
+управления, поэтому не может запросить ключи. SyncPods на Linux или Android показывает их в виде кода
 ключей, который нужно ввести на Windows (*Устройства → Ключи AirPods*);
 пробелы и регистр букв не важны. Код: `internal/core/keys.go`.
 
@@ -321,7 +321,7 @@ AirPods (Bluetooth Classic, не BLE). В их записях SDP есть UUID 
 |---|---|
 | Linux | обычный сокет `AF_BLUETOOTH` / `BTPROTO_L2CAP` `SOCK_SEQPACKET`, уровень безопасности medium, без root (`internal/platform/linux/l2cap.go`) |
 | Android | скрытый конструктор `BluetoothSocket` (его сигнатура менялась между версиями), а если не вышло — скрытый `BluetoothDevice.createL2capSocket(int)` (`AapSocket.kt`). Android 17, Pixel с мартовским обновлением Android 16 (2026) и OnePlus, OPPO и realme с Android 16 принимают PSM `0x1001` без root; более старые стеки обычно отказывают, и тогда помогает только root (пропатченный стек). SyncPods это определяет и сообщает в приложении. |
-| Windows | невозможно: Windows даёт приложениям RFCOMM и BLE, но не Classic L2CAP. Для этого нужен драйвер ядра. Настройки, изменённые в другом месте, остаются в AirPods. |
+| Windows | Windows даёт приложениям RFCOMM и BLE, но не Classic L2CAP, поэтому канал открывает экспериментальный драйвер ядра SyncPods (`driver/windows`, см. [DRIVER.md](DRIVER.md); `internal/platform/win/aapdriver.go`). Без драйвера настройки, изменённые в другом месте, остаются в AirPods. |
 
 #### Начало сеанса
 

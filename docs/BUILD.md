@@ -131,8 +131,9 @@ VERSION=1.2.3 gradle -p android assembleRelease
 
 `.github/workflows/build.yml` checks formatting, runs `go vet` for all
 systems, the unit tests and a syntax check of the interface scripts, then
-builds the Windows executables, Linux archives (binary + installer) and
-the Android APK as workflow artifacts.
+builds the Windows executables, Linux archives (binary + installer),
+the Android APK and the Windows driver as workflow artifacts. The driver is
+not part of releases yet: see [DRIVER.md](DRIVER.md).
 
 Pushing a tag such as `v1.2.3` also publishes a GitHub release with all of
 them. For a signed release APK, add these repository secrets:
@@ -234,6 +235,7 @@ internal/update/     asks GitHub for the newest release, only when the user chec
 internal/assets/     icons
 mobile/              Go core for Android (gomobile)
 android/             Android app (Kotlin, WebView)
+driver/windows/      Windows kernel driver for the AirPods control channel (KMDF, C)
 packaging/linux/     menu entry, icon, installer
 tools/genicons/      draws every icon; also writes the Windows resources
 docs/                this file and the protocol notes
@@ -380,8 +382,9 @@ VERSION=1.2.3 gradle -p android assembleRelease
 
 `.github/workflows/build.yml` проверяет форматирование, запускает `go vet`
 для всех систем, юнит-тесты и проверку синтаксиса скриптов интерфейса, а затем
-собирает программы для Windows, архивы для Linux (программа + установщик) и
-APK для Android как артефакты сборки.
+собирает программы для Windows, архивы для Linux (программа + установщик),
+APK для Android и драйвер для Windows как артефакты сборки. В релизы драйвер
+пока не входит: см. [DRIVER.md](DRIVER.md#русский).
 
 Тег вида `v1.2.3` вдобавок публикует релиз на GitHub со всеми этими файлами.
 Для подписанного APK добавьте секреты репозитория:
@@ -483,6 +486,7 @@ internal/update/     спрашивает GitHub о новой версии, т�
 internal/assets/     значки
 mobile/              ядро на Go для Android (gomobile)
 android/             приложение для Android (Kotlin, WebView)
+driver/windows/      драйвер ядра Windows для канала управления AirPods (KMDF, C)
 packaging/linux/     пункт меню, значок, установщик
 tools/genicons/      рисует все значки; также пишет ресурсы Windows
 docs/                этот файл и заметки о протоколах

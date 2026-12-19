@@ -60,6 +60,41 @@ jobs:
           name: windows
           path: dist/*.exe
 
+  driver:
+    name: Windows driver
+    # windows-2022 comes with the Windows Driver Kit.
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build (x64, ARM64)
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.Component.MSBuild -property installationPath
+          $msbuild = Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe'
+          foreach ($platform in 'x64', 'ARM64') {
+            & $msbuild driver\windows\SyncPodsAAP.vcxproj /m /nologo /v:minimal /p:Configuration=Release /p:Platform=$platform
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+      - name: Collect
+        shell: pwsh
+        run: |
+          Get-ChildItem -Recurse driver\windows\build -Include *.sys, *.inf, *.cat | ForEach-Object FullName
+          $out = 'dist\windows-driver'
+          foreach ($platform in 'x64', 'ARM64') {
+            $dest = Join-Path $out $platform.ToLower()
+            New-Item -ItemType Directory -Force $dest | Out-Null
+            foreach ($file in 'SyncPodsAAP.inf', 'SyncPodsAAP.sys', 'SyncPodsAAP.cat') {
+              Copy-Item "driver\windows\build\$platform\Release\SyncPodsAAP\$file" $dest
+            }
+          }
+          Copy-Item driver\windows\install-test.ps1, driver\windows\uninstall-test.ps1, docs\DRIVER.md, LICENSE $out
+      # Test builds only: releases ship the driver once Microsoft signs it.
+      - uses: actions/upload-artifact@v7
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          name: windows-driver
+          path: dist/windows-driver
+
   linux:
     name: Linux
     needs: test
