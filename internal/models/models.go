@@ -53,7 +53,8 @@ type Model struct {
 	Image string `json:"image"`
 	Caps  Caps   `json:"caps"`
 	// Verified is true when the product ID is confirmed by several
-	// independent community sources. Unverified IDs may be wrong.
+	// independent community sources or by real AirPods reporting it.
+	// Unverified IDs may be wrong.
 	Verified bool `json:"verified"`
 	Known    bool `json:"known"`
 }
@@ -81,7 +82,7 @@ var database = []Model{
 	{ProductID: 0x200F, Name: "AirPods (2nd gen)", Family: "airpods", Image: "airpods", Caps: capsAirPods12, Verified: true},
 	{ProductID: 0x2013, Name: "AirPods (3rd gen)", Family: "airpods", Image: "airpods3", Caps: capsAirPods3, Verified: true},
 	{ProductID: 0x2019, Name: "AirPods 4", Family: "airpods", Image: "airpods3", Caps: capsAirPods4},
-	{ProductID: 0x201B, Name: "AirPods 4 (ANC)", Family: "airpods", Image: "airpods3", Caps: capsAirPods4A},
+	{ProductID: 0x201B, Name: "AirPods 4 (ANC)", Family: "airpods", Image: "airpods3", Caps: capsAirPods4A, Verified: true}, // seen on real AirPods 4 with ANC
 	{ProductID: 0x200E, Name: "AirPods Pro", Family: "airpods-pro", Image: "airpods-pro", Caps: capsPro1, Verified: true},
 	{ProductID: 0x2014, Name: "AirPods Pro 2", Family: "airpods-pro", Image: "airpods-pro", Caps: capsPro2, Verified: true},
 	{ProductID: 0x2024, Name: "AirPods Pro 2 (USB-C)", Family: "airpods-pro", Image: "airpods-pro", Caps: capsPro2, Verified: true},

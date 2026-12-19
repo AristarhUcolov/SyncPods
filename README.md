@@ -63,7 +63,7 @@ codebase in Go.
 
 ### Supported headphones
 
-- **AirPods**: 1st, 2nd and 3rd generation; AirPods 4†; AirPods 4 with Active Noise Cancellation†
+- **AirPods**: 1st, 2nd and 3rd generation; AirPods 4†; AirPods 4 with Active Noise Cancellation
 - **AirPods Pro**: 1st generation; AirPods Pro 2 (Lightning and USB-C); AirPods Pro 3†
 - **AirPods Max**: Lightning; USB-C†
 - **Beats**: Powerbeats3, BeatsX, Solo3, Studio3, Powerbeats Pro, Solo Pro, Flex, Studio Buds, Fit Pro, Studio Buds+, Studio Pro†, Powerbeats Pro 2†, Solo 4†, Solo Buds†
@@ -353,7 +353,7 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 
 ### Поддерживаемые наушники
 
-- **AirPods**: 1-го, 2-го и 3-го поколения; AirPods 4†; AirPods 4 с активным шумоподавлением†
+- **AirPods**: 1-го, 2-го и 3-го поколения; AirPods 4†; AirPods 4 с активным шумоподавлением
 - **AirPods Pro**: 1-го поколения; AirPods Pro 2 (Lightning и USB-C); AirPods Pro 3†
 - **AirPods Max**: Lightning; USB-C†
 - **Beats**: Powerbeats3, BeatsX, Solo3, Studio3, Powerbeats Pro, Solo Pro, Flex, Studio Buds, Fit Pro, Studio Buds+, Studio Pro†, Powerbeats Pro 2†, Solo 4†, Solo Buds†
