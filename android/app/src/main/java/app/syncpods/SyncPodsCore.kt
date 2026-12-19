@@ -18,6 +18,9 @@ object SyncPodsCore {
     @Volatile
     private var appContext: Context? = null
 
+    @Volatile
+    private var foreground = false
+
     /** Starts the core once. Returns false when it could not start. */
     @Synchronized
     fun start(context: Context): Boolean {
@@ -28,6 +31,7 @@ object SyncPodsCore {
         return try {
             Mobile.start(AndroidHost(app, m), app.filesDir.absolutePath)
             m.start()
+            m.setForeground(foreground)
             appContext = app
             monitor = m
             reportPermissions()
@@ -51,6 +55,12 @@ object SyncPodsCore {
 
     /** The authenticated UI address, or "" while the core is not running. */
     fun pageUrl(): String = Mobile.pageURL()
+
+    /** The app's window is on screen (the BLE scan runs faster then). */
+    fun setForeground(on: Boolean) {
+        foreground = on
+        monitor?.setForeground(on)
+    }
 
     /** Call after runtime permissions changed. */
     fun refresh() {

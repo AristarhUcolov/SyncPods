@@ -78,12 +78,43 @@ type AlertEnded struct{ Key string }
 // or revoked).
 type CapsChanged struct{}
 
-func (Advertisement) platformEvent() {}
-func (Device) platformEvent()        {}
-func (Adapter) platformEvent()       {}
-func (Alert) platformEvent()         {}
-func (AlertEnded) platformEvent()    {}
-func (CapsChanged) platformEvent()   {}
+// HeadsetBattery is the battery level a headset reported to the system over
+// the hands-free profile, the level Android shows in its Bluetooth
+// settings. AirPods report one level for both earbuds, in 10% steps.
+type HeadsetBattery struct {
+	Address string
+	Level   int // 0–100; anything else means unknown
+}
+
+// Scan states.
+const (
+	ScanOff     = "off"
+	ScanRunning = "running"
+	ScanFailed  = "failed"
+)
+
+// Scan reports the BLE scan of a backend that runs it on its own (Android),
+// so the UI can say why no AirPods broadcasts arrive.
+type Scan struct {
+	State string // ScanOff, ScanRunning or ScanFailed
+	// Error is the system's error code when State is ScanFailed.
+	Error int
+	// Unfiltered: the scan runs without the hardware filter, which delivered
+	// nothing on this phone. Such a scan pauses while the screen is off.
+	Unfiltered bool
+	// LocationOff: the location setting is off and this phone needs it for
+	// scan results.
+	LocationOff bool
+}
+
+func (Advertisement) platformEvent()  {}
+func (Device) platformEvent()         {}
+func (Adapter) platformEvent()        {}
+func (Alert) platformEvent()          {}
+func (AlertEnded) platformEvent()     {}
+func (CapsChanged) platformEvent()    {}
+func (HeadsetBattery) platformEvent() {}
+func (Scan) platformEvent()           {}
 
 // Caps lists what a backend can do. It is sent to the UI.
 type Caps struct {

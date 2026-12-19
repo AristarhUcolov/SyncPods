@@ -30,6 +30,16 @@ type State struct {
 	Gestures *GestureState `json:"gestures,omitempty"`
 	// KeyCode carries the AirPods' broadcast keys to another install.
 	KeyCode string `json:"keyCode,omitempty"`
+	// Scan is set on platforms that report their BLE scan (Android).
+	Scan *ScanState `json:"scan,omitempty"`
+}
+
+// ScanState describes the BLE scan (see platform.Scan).
+type ScanState struct {
+	State       string `json:"state"`
+	Error       int    `json:"error,omitempty"`
+	Unfiltered  bool   `json:"unfiltered,omitempty"`
+	LocationOff bool   `json:"locationOff,omitempty"`
 }
 
 // AdapterState describes the Bluetooth adapter.
@@ -89,12 +99,14 @@ type BatteryPart struct {
 
 // Battery holds all battery levels of a device.
 type Battery struct {
-	Left    BatteryPart `json:"left"`
-	Right   BatteryPart `json:"right"`
-	Case    BatteryPart `json:"case"`
-	Single  BatteryPart `json:"single"`
-	Source  string      `json:"source"` // aap | ble | ""
-	Updated time.Time   `json:"updated"`
+	Left   BatteryPart `json:"left"`
+	Right  BatteryPart `json:"right"`
+	Case   BatteryPart `json:"case"`
+	Single BatteryPart `json:"single"`
+	// Source: aap, ble, ble-exact, hfp (one level the AirPods reported to
+	// the system, in Single) or "" while unknown.
+	Source  string    `json:"source"`
+	Updated time.Time `json:"updated"`
 }
 
 func unknownBattery() Battery {

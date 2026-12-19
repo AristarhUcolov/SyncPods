@@ -88,6 +88,7 @@ class AndroidHost(
             "settings:bluetooth" -> Intent(Settings.ACTION_BLUETOOTH_SETTINGS)
             "settings:sound" -> Intent(Settings.ACTION_SOUND_SETTINGS)
             "settings:accessibility" -> Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+            "settings:location" -> Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)
             "settings:notifications" -> Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             "settings:app" -> Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))

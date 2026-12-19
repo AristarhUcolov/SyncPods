@@ -2,11 +2,63 @@ package mobile
 
 import (
 	"encoding/json"
+	"io"
+	"log/slog"
 	"testing"
 
 	"github.com/AristarhUcolov/SyncPods/internal/core"
 	"github.com/AristarhUcolov/SyncPods/internal/models"
+	"github.com/AristarhUcolov/SyncPods/internal/platform"
 )
+
+// TestDeviceID: the Device ID record Android reads after the AirPods
+// connected goes out with every later report of the device.
+func TestDeviceID(t *testing.T) {
+	b := newBackend(nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	next := func() platform.Device {
+		t.Helper()
+		select {
+		case ev := <-b.in:
+			return ev.(platform.Device)
+		default:
+			t.Fatal("no event")
+			return platform.Device{}
+		}
+	}
+	const addr = "aa:bb:cc:dd:ee:ff"
+
+	b.onDevice(addr, "Alex's AirPods", true, true, true, false)
+	if d := next(); d.ProductID != 0 || !d.Apple || !d.Connected {
+		t.Fatalf("first report = %+v", d)
+	}
+	b.onDeviceID(addr, 1, 0x004C, 0x201B)
+	if d := next(); d.ProductID != 0x201B || !d.Connected || d.Name != "Alex's AirPods" || d.Address != "AA:BB:CC:DD:EE:FF" {
+		t.Errorf("after the record = %+v", d)
+	}
+	b.onDevice(addr, "Alex's AirPods", false, true, true, false)
+	if d := next(); d.ProductID != 0x201B || d.Connected {
+		t.Errorf("later report = %+v", d)
+	}
+
+	// A renamed device is still Apple's when the record says so.
+	b.onDevice("11:22:33:44:55:66", "Headphones", true, true, true, false)
+	if d := next(); d.Apple {
+		t.Fatalf("headphones taken for Apple's: %+v", d)
+	}
+	b.onDeviceID("11:22:33:44:55:66", 1, 0x004C, 0x2014)
+	if d := next(); !d.Apple || d.ProductID != 0x2014 {
+		t.Errorf("after the record = %+v", d)
+	}
+
+	// Other vendors, and USB vendor IDs, are not AirPods.
+	b.onDeviceID("22:33:44:55:66:77", 1, 0x0075, 0x0100)
+	b.onDeviceID(addr, 2, 0x05AC, 0x1234)
+	select {
+	case ev := <-b.in:
+		t.Errorf("unexpected event %#v", ev)
+	default:
+	}
+}
 
 func TestBuildStatus(t *testing.T) {
 	part := func(level int, charging bool) core.BatteryPart {

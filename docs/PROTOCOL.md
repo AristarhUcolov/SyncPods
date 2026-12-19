@@ -18,6 +18,8 @@ observed behaviour, and firmware updates can change it.
 | **BLE advertisements** (Apple "proximity pairing" message) | battery of each AirPod and the case (in 10 % steps; exact with the AirPods' key), charging, in-ear, lid open, model, color | nothing: anyone nearby can read them | Windows, Linux, Android |
 | **AAP**, the Apple Accessory Protocol, over Bluetooth Classic L2CAP | noise control, conversation awareness, rename, exact battery, ear detection events, firmware and serial numbers, head tracking, press and call settings, equalizer, sleep detection, charge limit, the keys | an open L2CAP channel to the connected AirPods | Linux; Android when the phone allows it |
 | **ATT**, the Attribute Protocol, over Bluetooth Classic L2CAP | Transparency customization, Conversation Boost, hearing aid audiogram, Loud Sound Reduction | the host must present Apple's Device ID | Linux |
+| **Device ID record** (SDP), read by the system | the exact model: vendor `0x004C`, product ID | a Bluetooth Classic connection | Linux (modalias); Android asks for it with the hidden `BluetoothDevice.sdpSearch()` and gets an `SdpDipRecord` broadcast |
+| **Hands-free battery report**, which the AirPods send the phone | one level for both AirPods, in 10 % steps | a hands-free connection | Android, while no broadcasts arrive (the level Android shows in its Bluetooth settings) |
 
 ### 1. BLE advertisements
 
@@ -252,6 +254,8 @@ Go по открытым исследованиям сообщества (см. 
 | **BLE-трансляции** (сообщение Apple «proximity pairing») | заряд каждого наушника и кейса (шагами по 10 %; точный — с ключом AirPods), зарядка, положение в ухе, открытая крышка, модель, цвет | ничего: их может прочитать любой рядом | Windows, Linux, Android |
 | **AAP**, Apple Accessory Protocol, поверх Bluetooth Classic L2CAP | управление шумом, адаптация к разговору, переименование, точный заряд, события датчиков уха, прошивка и серийные номера, отслеживание головы, настройки нажатий и звонков, эквалайзер, распознавание сна, предел зарядки, ключи | открытый канал L2CAP к подключённым AirPods | Linux; Android, если телефон позволяет |
 | **ATT**, Attribute Protocol, поверх Bluetooth Classic L2CAP | своя настройка прозрачности, усиление разговора, аудиограмма слухового аппарата, снижение громких звуков | хост должен представляться с Device ID Apple | Linux |
+| **Запись Device ID** (SDP), её читает система | точная модель: производитель `0x004C`, ID продукта | подключение Bluetooth Classic | Linux (modalias); Android запрашивает её скрытым `BluetoothDevice.sdpSearch()` и получает широковещательное сообщение с `SdpDipRecord` |
+| **Заряд по профилю hands-free**, который AirPods сообщают телефону | один уровень для обоих наушников, шагами по 10 % | подключение по hands-free | Android, пока нет трансляций (тот же уровень, что в настройках Bluetooth Android) |
 
 ### 1. BLE-трансляции
 

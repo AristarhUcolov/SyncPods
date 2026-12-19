@@ -582,11 +582,47 @@ function adapterNotice() {
     if (a.known && !a.present) n = notice('red', 'bluetooth', t('adapter.none.t'), a.error || t('adapter.none.d'));
     else if (a.known && !a.powered) n = notice('orange', 'bluetooth', t('adapter.off.t'), t('adapter.off.d'), [btn(t('common.openBluetooth'), () => open('settings:bluetooth'), 'small')]);
     else if (a.error) n = notice('red', 'warning', t('adapter.error.t'), a.error);
+    else if (s.scan?.locationOff) n = notice('orange', 'location', t('scan.location.t'), t('scan.location.d'), [btn(t('scan.location.open'), () => open('settings:location'), 'small')]);
+    else if (s.scan?.state === 'failed') n = notice('orange', 'warning', t('scan.failed.t'), t('scan.failed.d', { code: s.scan.error }));
     const key = n ? n.dataset.key : '';
     if (holder.dataset.key !== key) {
       holder.dataset.key = key;
       holder.replaceChildren(...(n ? [h('section', { class: 'group' }, h('div', { class: 'card' }, n))] : []));
     }
+  });
+  return holder;
+}
+
+// The model is only a guess from the name: the AirPods haven't told it (no
+// Device ID record, no broadcast). Shown after a while, as the model usually
+// arrives within seconds of connecting.
+const MODEL_GUESS_WAIT = 10000;
+
+function modelGuessed(s) {
+  const d = s.device;
+  const guessed = !!(d && d.connected && (d.modelSource === 'name' || d.modelSource === 'unknown'));
+  if (!guessed) S.modelGuess = null;
+  else if (S.modelGuess?.address !== d.address) {
+    S.modelGuess = { address: d.address, at: Date.now() };
+    setTimeout(runUpdaters, MODEL_GUESS_WAIT + 100);
+  }
+  return guessed && Date.now() - S.modelGuess.at >= MODEL_GUESS_WAIT;
+}
+
+function pickModel() {
+  go('devices');
+  setTimeout(() => $('#model-group')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 350);
+}
+
+function modelNotice() {
+  const holder = h('div');
+  bind((s) => {
+    const show = modelGuessed(s);
+    const key = show ? s.device.model.name : '';
+    if (holder.dataset.key === key) return;
+    holder.dataset.key = key;
+    holder.replaceChildren(...(show ? [h('section', { class: 'group' }, h('div', { class: 'card' },
+      notice('orange', 'airpods', t('modelGuess.t'), t('modelGuess.d', { model: s.device.model.name }), [btn(t('modelGuess.pick'), pickModel, 'small')])))] : []));
   });
   return holder;
 }
@@ -644,6 +680,7 @@ function pageOverview(p) {
   const c = d.model.caps;
   p.append(hero());
   p.append(callNotice());
+  p.append(modelNotice());
   p.append(aapNotice());
   if (c.anc || c.transparency) p.append(group(t('noise.title'), [noiseSelector()], t('noise.holdHint')));
 
@@ -670,7 +707,10 @@ function pageNoise(p) {
   const c = s.device.model.caps;
   p.append(aapNotice());
   if (!(c.anc || c.transparency)) {
-    p.append(group('', [notice('gray', 'info', t('noise.none.t'), t('noise.none.d'))]));
+    const d = s.device;
+    p.append(d.modelSource === 'name' || d.modelSource === 'unknown'
+      ? group('', [notice('orange', 'airpods', t('modelGuess.t'), t('noise.guess.d', { model: d.model.name }), [btn(t('modelGuess.pick'), pickModel, 'small')])])
+      : group('', [notice('gray', 'info', t('noise.none.t'), t('noise.none.d'))]));
     return;
   }
   p.append(group(t('noise.title'), [noiseSelector()], t('noise.holdHint')));
@@ -1444,7 +1484,7 @@ function pageDevices(p) {
 
   const nearbyCard = h('div');
   bind((s) => {
-    const sig = JSON.stringify([s.device?.aap, s.settings.bleScan, s.nearby.map((n) => [n.address, n.mine, Math.round(n.rssi / 6), miniBattery(n)])]);
+    const sig = JSON.stringify([s.device?.aap, s.settings.bleScan, !!s.scan?.unfiltered, s.nearby.map((n) => [n.address, n.mine, Math.round(n.rssi / 6), miniBattery(n)])]);
     if (nearbyCard.dataset.sig === sig) return;
     nearbyCard.dataset.sig = sig;
     const rows = s.nearby.map((n) => row({
@@ -1456,6 +1496,7 @@ function pageDevices(p) {
       if (s.settings.bleScan && s.device?.aap === 'connected') rows.push(row({ title: t('devices.scanPaused'), sub: t('devices.scanPaused.d') }));
       else rows.push(row({ title: s.settings.bleScan ? t('devices.noneNearby') : t('devices.scanOff'), sub: t('devices.noneNearby.d') }));
     }
+    if (s.scan?.unfiltered) rows.push(row({ icon: 'info', iconColor: '#8e8e93', title: t('scan.unfiltered.t'), sub: t('scan.unfiltered.d') }));
     nearbyCard.replaceChildren(...rows);
   });
   if (s.caps.ble) p.append(group(t('devices.nearby'), [nearbyCard], t('devices.nearby.foot')));
@@ -1477,7 +1518,9 @@ function pageDevices(p) {
     ...(S.meta.models || []).map((m) => h('option', { value: String(m.productId), text: m.name + (m.verified ? '' : ' *') })));
   sel.addEventListener('change', () => setSettings({ modelOverride: +sel.value }));
   bind((s) => { if (document.activeElement !== sel) sel.value = String(s.settings.modelOverride || 0); });
-  p.append(group(t('devices.model'), [row({ title: t('devices.modelPick'), right: sel })], t('devices.model.foot')));
+  const modelGroup = group(t('devices.model'), [row({ title: t('devices.modelPick'), right: sel })], t('devices.model.foot'));
+  modelGroup.id = 'model-group';
+  p.append(modelGroup);
   p.append(keysGroup(s));
 
   const ld = seenDevice(s);

@@ -82,6 +82,22 @@ type duckState struct {
 // resumeWindow is how long after an automatic pause we still auto-resume.
 const resumeWindow = 10 * time.Minute
 
+// hfpLevel is a battery level a headset reported to the system.
+type hfpLevel struct {
+	level int
+	at    time.Time
+}
+
+// hfpAfter: the level the AirPods reported to the system replaces levels
+// from broadcasts this much older (the phone stopped seeing them).
+const hfpAfter = 5 * time.Minute
+
+// connectedRSSI is the weakest signal still taken from connected AirPods
+// when no key identifies them: they are within reach, though some phones
+// report weak signals. The user's threshold is meant for other people's
+// AirPods.
+const connectedRSSI = -88
+
 // Engine is the SyncPods core.
 type Engine struct {
 	backend platform.Backend
@@ -113,6 +129,8 @@ type Engine struct {
 	lowBat        map[string]bool
 	popup         *PopupInfo
 	scanning      *bool
+	scan          *ScanState          // as the backend reports it (Android)
+	hfp           map[string]hfpLevel // levels headsets reported to the system
 	autostart     bool
 	audio         *AudioState
 	lastAudioPoll time.Time
@@ -154,6 +172,7 @@ func NewEngine(backend platform.Backend, store *SettingsStore, log *slog.Logger,
 		modelSeen: map[uint16]time.Time{},
 		lastPopup: map[uint16]time.Time{},
 		lowBat:    map[string]bool{},
+		hfp:       map[string]hfpLevel{},
 		subs:      map[*Subscription]struct{}{},
 		spoken:    map[string]spokenEntry{},
 		hist:      loadHistory(store.Dir()),
@@ -390,6 +409,10 @@ func (e *Engine) State() State {
 		s.Share = &sh
 	}
 	s.Gestures = e.gestureStateLocked()
+	if e.scan != nil {
+		sc := *e.scan
+		s.Scan = &sc
+	}
 	return s
 }
 
@@ -424,6 +447,13 @@ func (e *Engine) handleEvent(ev platform.Event) {
 		e.onClassic(ev)
 	case platform.Advertisement:
 		e.onAdvertisement(ev)
+	case platform.HeadsetBattery:
+		e.onHeadsetBattery(ev)
+	case platform.Scan:
+		e.mu.Lock()
+		e.scan = &ScanState{State: ev.State, Error: ev.Error, Unfiltered: ev.Unfiltered, LocationOff: ev.LocationOff}
+		e.mu.Unlock()
+		e.changed()
 	case platform.Alert:
 		e.onAlert(ev)
 	case platform.AlertEnded:
@@ -458,11 +488,21 @@ func (e *Engine) onClassic(d platform.Device) {
 	} else {
 		e.classic[addr] = d
 	}
+	if d.Removed || !d.Connected {
+		delete(e.hfp, addr)
+	}
 
 	switch {
 	case e.dev != nil && e.dev.Address == addr:
 		if d.Name != "" && (e.dev.Info == nil || e.dev.Info.Name == "") {
 			e.dev.Name = d.Name
+		}
+		// Android reads the Device ID record only after the AirPods
+		// connected, so the product ID may come late.
+		if d.ProductID != 0 && st.ModelOverride == 0 && e.dev.ModelSource != "did" && e.dev.ModelSource != "number" {
+			e.dev.Model, e.dev.ModelSource = models.LookupOrUnknown(d.ProductID), "did"
+			e.log.Info("model from the Device ID record", "model", e.dev.Model.Name)
+			e.rememberLocked()
 		}
 		if (!d.Connected || d.Removed) && e.dev.Connected {
 			e.log.Info("device disconnected", "address", addr)
@@ -481,6 +521,7 @@ func (e *Engine) onClassic(d platform.Device) {
 			e.selectDeviceLocked(d, st)
 		}
 	}
+	e.applyHeadsetBatteryLocked(time.Now())
 	e.applyScanningLocked()
 	e.mu.Unlock()
 	e.changed()
@@ -978,13 +1019,20 @@ func (e *Engine) onAdvertisement(ad platform.Advertisement) {
 		n.resolved = ble.ResolveRPA(e.irk, a)
 		n.mine = n.resolved
 	}
-	if !n.resolved && !keys && n.rssi >= float64(st.RSSIThreshold) {
+	minRSSI := float64(st.RSSIThreshold)
+	if e.dev != nil && e.dev.Connected {
+		minRSSI = min(minRSSI, connectedRSSI)
+	}
+	if !n.resolved && !keys && n.rssi >= minRSSI {
 		if e.dev == nil {
 			n.mine = true
 		} else {
+			// While the model is only a guess, any AirPods model may be
+			// ours: then they must be the strongest of all.
 			src := e.dev.ModelSource
-			same := msg.ProductID == e.dev.Model.ProductID || src == "name" || src == "unknown"
-			n.mine = same && e.strongestLocked(n, now)
+			guessed := src == "name" || src == "unknown"
+			same := msg.ProductID == e.dev.Model.ProductID || guessed
+			n.mine = same && e.strongestLocked(n, now, guessed)
 		}
 	}
 
@@ -1017,10 +1065,11 @@ func (e *Engine) onAdvertisement(ad platform.Advertisement) {
 }
 
 // strongestLocked reports whether n is the strongest recent advertiser of its
-// model (other people's AirPods nearby should not be mistaken for ours).
-func (e *Engine) strongestLocked(n *nearbyEntry, now time.Time) bool {
+// model, or of all models with anyModel (other people's AirPods nearby
+// should not be mistaken for ours).
+func (e *Engine) strongestLocked(n *nearbyEntry, now time.Time, anyModel bool) bool {
 	for _, o := range e.nearby {
-		if o != n && o.msg.ProductID == n.msg.ProductID && now.Sub(o.seen) < 5*time.Second && o.rssi > n.rssi+6 {
+		if o != n && (anyModel || o.msg.ProductID == n.msg.ProductID) && now.Sub(o.seen) < 5*time.Second && o.rssi > n.rssi+6 {
 			return false
 		}
 	}
@@ -1057,6 +1106,7 @@ func (e *Engine) applyBLELocked(msg *ble.Proximity, n *nearbyEntry, now time.Tim
 			b.Left, b.Right, b.Case = BatteryPart{Level: -1}, BatteryPart{Level: -1}, BatteryPart{Level: -1}
 		} else {
 			b.Left, b.Right, b.Case = partFromPod(msg.Left), partFromPod(msg.Right), partFromPod(msg.Case)
+			b.Single = BatteryPart{Level: -1} // the one level from the system, if any
 		}
 		b.Source, b.Updated = "ble", now
 		// The AirPods' own key reveals 1% levels in the broadcast; only for
@@ -1091,6 +1141,53 @@ func (e *Engine) applyBLELocked(msg *ble.Proximity, n *nearbyEntry, now time.Tim
 		e.updateEarLocked(Ear{Known: true, Sided: true, Source: "ble", Count: msg.InEarCount(),
 			Left: pos(msg.Left, leftCur), Right: pos(msg.Right, !leftCur)})
 	}
+}
+
+// onHeadsetBattery stores a level a headset reported to the system.
+func (e *Engine) onHeadsetBattery(ev platform.HeadsetBattery) {
+	addr := platform.NormalizeAddress(ev.Address)
+	now := time.Now()
+	e.mu.Lock()
+	if ev.Level < 0 || ev.Level > 100 {
+		delete(e.hfp, addr)
+	} else {
+		e.hfp[addr] = hfpLevel{level: ev.Level, at: now}
+	}
+	changed := e.applyHeadsetBatteryLocked(now)
+	e.mu.Unlock()
+	if changed {
+		e.changed()
+	}
+}
+
+// applyHeadsetBatteryLocked shows the one level the AirPods reported to the
+// system while nothing better is known: no control channel and no recent
+// broadcast (some phones never see the broadcasts).
+func (e *Engine) applyHeadsetBatteryLocked(now time.Time) bool {
+	d := e.dev
+	if d == nil || !d.Connected {
+		return false
+	}
+	lv, ok := e.hfp[d.Address]
+	if !ok {
+		return false
+	}
+	switch d.Battery.Source {
+	case "aap", "ble", "ble-exact":
+		if d.AAP == AAPConnected || now.Sub(d.Battery.Updated) < hfpAfter {
+			return false
+		}
+	case "hfp":
+		if d.Battery.Single.Level == lv.level {
+			return false
+		}
+	}
+	b := unknownBattery()
+	b.Single = BatteryPart{Level: lv.level, Available: true}
+	b.Source, b.Updated = "hfp", lv.at
+	d.Battery = b
+	e.checkLowBatteryLocked()
+	return true
 }
 
 func (e *Engine) triggerPopupLocked(n *nearbyEntry, msg *ble.Proximity) {
@@ -1383,6 +1480,9 @@ func (e *Engine) housekeeping() {
 		}
 	}
 	if e.housekeepAnnounceLocked(now) {
+		changed = true
+	}
+	if e.applyHeadsetBatteryLocked(now) {
 		changed = true
 	}
 	if e.recordHistoryLocked(now) {

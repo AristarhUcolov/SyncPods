@@ -53,7 +53,8 @@ type Host interface {
 	ShowNotification(tag, title, body string)
 	// OpenURL opens "settings:bluetooth", "settings:sound",
 	// "settings:accessibility", "settings:notifications",
-	// "settings:notification-access", "settings:app" or an https link.
+	// "settings:notification-access", "settings:app", "settings:location"
+	// or an https link.
 	OpenURL(url string) error
 	// ShowApp brings the app to the front, on a page ("" = main page).
 	ShowApp(page string)
@@ -229,25 +230,89 @@ func OnAdapter(present, powered bool, name, problem string) {
 // for headphones (major class AUDIO_VIDEO); hasAAP when its SDP records
 // list the AirPods control service.
 func OnDevice(address, name string, connected, paired, audio, hasAAP bool) {
-	b := current()
-	if b == nil {
-		return
+	if b := current(); b != nil {
+		b.onDevice(address, name, connected, paired, audio, hasAAP)
 	}
+}
+
+func (b *backend) onDevice(address, name string, connected, paired, audio, hasAAP bool) {
 	addr := platform.NormalizeAddress(address)
 	if !connected {
 		b.resetFailures(addr) // try the control channel again next time
 	}
 	apple := hasAAP || models.LooksLikeAppleAudio(name)
-	b.push(platform.Device{
+	d := platform.Device{
 		Address: addr, Name: name, Connected: connected, Paired: paired,
 		Apple: apple, AAP: hasAAP, Audio: audio || apple,
-	})
+	}
+	b.mu.Lock()
+	if id := b.productIDs[addr]; id != 0 {
+		d.ProductID, d.Apple, d.Audio = id, true, true
+	}
+	b.devices[addr] = d
+	b.mu.Unlock()
+	b.push(d)
+}
+
+// OnDeviceID reports a device's Device ID record, which Android reads from
+// the device (SDP) only on request, after it connected. source is where the
+// vendor ID comes from (1: the Bluetooth SIG); AirPods and Beats report
+// Apple's 0x004C. It tells the exact model, as on the desktop.
+func OnDeviceID(address string, source, vendorID, productID int32) {
+	if b := current(); b != nil {
+		b.onDeviceID(address, source, vendorID, productID)
+	}
+}
+
+func (b *backend) onDeviceID(address string, source, vendorID, productID int32) {
+	if source != 1 || vendorID != models.AppleVendorID || productID <= 0 || productID > 0xFFFF {
+		return
+	}
+	addr := platform.NormalizeAddress(address)
+	id := uint16(productID)
+	b.mu.Lock()
+	b.productIDs[addr] = id
+	d, ok := b.devices[addr]
+	if ok {
+		d.ProductID, d.Apple, d.Audio = id, true, true
+		b.devices[addr] = d
+	}
+	b.mu.Unlock()
+	if ok {
+		b.push(d)
+	}
 }
 
 // OnDeviceRemoved reports that a device was unpaired.
 func OnDeviceRemoved(address string) {
+	b := current()
+	if b == nil {
+		return
+	}
+	addr := platform.NormalizeAddress(address)
+	b.mu.Lock()
+	delete(b.devices, addr)
+	b.mu.Unlock()
+	b.push(platform.Device{Address: addr, Removed: true})
+}
+
+// OnHeadsetBattery reports the battery level a headset sent the phone over
+// the hands-free profile (what Android's Bluetooth settings show): one
+// level for both AirPods, or a negative value when unknown. SyncPods shows
+// it while it sees no AirPods broadcasts.
+func OnHeadsetBattery(address string, level int32) {
 	if b := current(); b != nil {
-		b.push(platform.Device{Address: platform.NormalizeAddress(address), Removed: true})
+		b.push(platform.HeadsetBattery{Address: platform.NormalizeAddress(address), Level: int(level)})
+	}
+}
+
+// OnScan reports the BLE scan: state is "off", "running" or "failed" (then
+// errorCode is ScanCallback's code); unfiltered while it runs without the
+// hardware filter; locationOff when the location setting is off and the
+// phone needs it for scan results.
+func OnScan(state string, errorCode int32, unfiltered, locationOff bool) {
+	if b := current(); b != nil {
+		b.push(platform.Scan{State: state, Error: int(errorCode), Unfiltered: unfiltered, LocationOff: locationOff})
 	}
 }
 
@@ -340,6 +405,10 @@ type backend struct {
 
 	mu       sync.Mutex
 	failures map[string]int
+	// devices holds the last report of each classic device, so a product
+	// ID read later (OnDeviceID) goes out with it.
+	devices    map[string]platform.Device
+	productIDs map[string]uint16
 	// Reported by OnPermissions.
 	noteAccess     bool
 	callsSupported bool
@@ -347,7 +416,8 @@ type backend struct {
 }
 
 func newBackend(host Host, log *slog.Logger) *backend {
-	return &backend{host: host, log: log, in: make(chan platform.Event, 512), failures: map[string]int{}}
+	return &backend{host: host, log: log, in: make(chan platform.Event, 512), failures: map[string]int{},
+		devices: map[string]platform.Device{}, productIDs: map[string]uint16{}}
 }
 
 func (b *backend) push(ev platform.Event) {

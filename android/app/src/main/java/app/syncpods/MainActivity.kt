@@ -87,7 +87,13 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        SyncPodsCore.setForeground(true) // before refresh(), which may start the scan
         SyncPodsCore.refresh() // permissions may have changed in the system settings
+    }
+
+    override fun onPause() {
+        SyncPodsCore.setForeground(false)
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
