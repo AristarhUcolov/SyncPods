@@ -12,7 +12,7 @@ Set-Location $PSScriptRoot
 
 if (-not $Version) { $Version = $env:VERSION }
 if (-not $Version) {
-    $Version = "1.1.0"
+    $Version = "1.2.0"
     if (Get-Command git -ErrorAction SilentlyContinue) {
         $ErrorActionPreference = "Continue"
         $tag = git describe --tags --abbrev=0 2>$null
