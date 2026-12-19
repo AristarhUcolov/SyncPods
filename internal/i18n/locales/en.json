@@ -135,6 +135,7 @@
   "modelSource.ble": "Bluetooth broadcast",
   "modelSource.name": "Device name",
   "modelSource.number": "Model number",
+  "modelSource.remembered": "Reported by the AirPods earlier",
   "modelSource.unknown": "Unknown",
 
   "overview.quick": "Quick Settings",

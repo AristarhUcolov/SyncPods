@@ -135,6 +135,7 @@
   "modelSource.ble": "Сигнал Bluetooth",
   "modelSource.name": "Имя устройства",
   "modelSource.number": "Номер модели",
+  "modelSource.remembered": "Сообщено AirPods ранее",
   "modelSource.unknown": "Неизвестно",
 
   "overview.quick": "Быстрые настройки",

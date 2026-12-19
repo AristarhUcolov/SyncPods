@@ -503,6 +503,18 @@ func (e *Engine) pickConnectedLocked(st Settings) {
 	}
 }
 
+// modelReported is true for a model the AirPods reported themselves, as
+// opposed to a guess from the name (or the user's choice).
+func modelReported(source string) bool {
+	return source == "did" || source == "ble" || source == "number" || source == "remembered"
+}
+
+// modelGuessed is true while the model is only a guess, which a product ID
+// from the AirPods may replace.
+func modelGuessed(source string) bool {
+	return source == "name" || source == "unknown" || source == "remembered"
+}
+
 func (e *Engine) resolveModelLocked(productID uint16, name string, st Settings) (models.Model, string) {
 	if st.ModelOverride != 0 {
 		return models.LookupOrUnknown(uint16(st.ModelOverride)), "override"
@@ -516,6 +528,21 @@ func (e *Engine) resolveModelLocked(productID uint16, name string, st Settings) 
 	return models.Unknown(0), "unknown"
 }
 
+// modelForLocked picks a device's model: the user's choice, the product ID
+// from the system, the model the AirPods reported last time (Windows gives
+// no product ID), or a guess from the name.
+func (e *Engine) modelForLocked(productID uint16, name, address string, st Settings) (models.Model, string) {
+	model, source := e.resolveModelLocked(productID, name, st)
+	if source == "name" || source == "unknown" {
+		if ld := st.LastDevice; ld != nil && ld.Address == address && modelReported(ld.ModelSource) {
+			if m, ok := models.Lookup(ld.ProductID); ok {
+				return m, "remembered"
+			}
+		}
+	}
+	return model, source
+}
+
 // refineModelByNumberLocked identifies the model from the model number the
 // AirPods report when the product ID gave nothing better: a guess from the
 // name, or an ID SyncPods doesn't know.
@@ -524,7 +551,7 @@ func (e *Engine) refineModelByNumberLocked(st Settings) {
 	if d == nil || d.Info == nil || st.ModelOverride != 0 {
 		return
 	}
-	if d.Model.Known && d.ModelSource != "name" && d.ModelSource != "unknown" {
+	if d.Model.Known && !modelGuessed(d.ModelSource) {
 		return
 	}
 	if m, ok := models.LookupNumber(d.Info.ModelNumber); ok {
@@ -536,7 +563,7 @@ func (e *Engine) selectDeviceLocked(d platform.Device, st Settings) {
 	if e.dev != nil && e.dev.Connected && e.dev.Address != d.Address {
 		e.onDisconnectLocked()
 	}
-	model, source := e.resolveModelLocked(d.ProductID, d.Name, st)
+	model, source := e.modelForLocked(d.ProductID, d.Name, d.Address, st)
 	name := d.Name
 	if name == "" {
 		name = model.Name
@@ -629,7 +656,12 @@ func (e *Engine) rememberLocked() {
 	if d == nil || d.Address == "" {
 		return
 	}
-	ld := &LastDevice{Address: d.Address, Name: d.Name, ProductID: d.Model.ProductID, Seen: time.Now()}
+	ld := &LastDevice{Address: d.Address, Name: d.Name, ProductID: d.Model.ProductID, ModelSource: d.ModelSource, Seen: time.Now()}
+	// Keep a model the AirPods reported over a guess from the name.
+	if old := e.store.Get().LastDevice; old != nil && old.Address == d.Address &&
+		modelReported(old.ModelSource) && !modelReported(d.ModelSource) {
+		ld.ProductID, ld.ModelSource = old.ProductID, old.ModelSource
+	}
 	if d.Battery.Source != "" {
 		b := d.Battery
 		ld.Battery = &b
@@ -1004,9 +1036,9 @@ func (e *Engine) applyBLELocked(msg *ble.Proximity, n *nearbyEntry, now time.Tim
 	pl := msg.PrimaryLeft
 	e.primaryLeft = &pl
 
-	if st.ModelOverride == 0 && msg.ProductID != 0 && msg.ProductID != d.Model.ProductID &&
-		(d.ModelSource == "name" || d.ModelSource == "unknown") {
+	if st.ModelOverride == 0 && msg.ProductID != 0 && msg.ProductID != d.Model.ProductID && modelGuessed(d.ModelSource) {
 		d.Model, d.ModelSource = models.LookupOrUnknown(msg.ProductID), "ble"
+		e.rememberLocked()
 	}
 	if msg.HasColor {
 		d.Color = models.ColorName(msg.Color)

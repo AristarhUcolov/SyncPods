@@ -620,14 +620,13 @@ func (e *Engine) PatchSettings(patch []byte) (Settings, error) {
 	}
 	e.mu.Lock()
 	if st.ModelOverride != before.ModelOverride && e.dev != nil {
-		pid := e.dev.Model.ProductID
-		if c, ok := e.classic[e.dev.Address]; ok && c.ProductID != 0 {
+		// Not the current model's ID: that may be the choice just undone.
+		// A broadcast corrects a guess within seconds.
+		var pid uint16
+		if c, ok := e.classic[e.dev.Address]; ok {
 			pid = c.ProductID
 		}
-		e.dev.Model, e.dev.ModelSource = e.resolveModelLocked(pid, e.dev.Name, st)
-		if e.dev.ModelSource == "unknown" && pid != 0 {
-			e.dev.Model, e.dev.ModelSource = models.LookupOrUnknown(pid), "ble"
-		}
+		e.dev.Model, e.dev.ModelSource = e.modelForLocked(pid, e.dev.Name, e.dev.Address, st)
 		e.refineModelByNumberLocked(st)
 	}
 	if st.PreferredDevice != before.PreferredDevice {

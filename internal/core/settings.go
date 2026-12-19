@@ -43,11 +43,14 @@ type Settings struct {
 
 // LastDevice is the last AirPods SyncPods worked with.
 type LastDevice struct {
-	Address   string    `json:"address"`
-	Name      string    `json:"name"`
-	ProductID uint16    `json:"productId"`
-	Seen      time.Time `json:"seen"`
-	Battery   *Battery  `json:"battery,omitempty"`
+	Address   string `json:"address"`
+	Name      string `json:"name"`
+	ProductID uint16 `json:"productId"`
+	// ModelSource tells where ProductID came from (see Device.ModelSource).
+	// Only a model the AirPods reported is used again at the next start.
+	ModelSource string    `json:"modelSource,omitempty"`
+	Seen        time.Time `json:"seen"`
+	Battery     *Battery  `json:"battery,omitempty"`
 	// IRK lets SyncPods recognise these AirPods' rotating BLE addresses
 	// before the control channel is connected (hex encoded).
 	IRK string `json:"irk,omitempty"`
