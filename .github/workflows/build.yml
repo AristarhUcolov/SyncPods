@@ -83,7 +83,7 @@ jobs:
             mkdir -p "$dir"
             cp "dist/$name" "$dir/syncpods"
             cp packaging/linux/install.sh packaging/linux/syncpods.desktop packaging/linux/syncpods.png \
-              README.md README.ru.md LICENSE "$dir/"
+              README.md LICENSE "$dir/"
             chmod 755 "$dir/syncpods" "$dir/install.sh"
             tar -C "$RUNNER_TEMP" -czf "dist/syncpods-$VERSION-linux-$arch.tar.gz" "$name"
           done
