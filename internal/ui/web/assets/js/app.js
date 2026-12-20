@@ -747,8 +747,9 @@ function pageNoise(p) {
   if (s.caps.aap && c.adaptive) {
     p.append(group(t('noise.adaptive'), [sliderRow(t('noise.adaptive.level'), slider({
       key: 'adaptive', min: 0, max: 100, step: 5,
-      get: (s) => s.device.controls.adaptiveStrength ?? 50,
-      set: (v) => cmd('setControl', { control: 'adaptiveStrength', value: v }),
+      // The AirPods count cancellation strength: 100 lets the least noise in.
+      get: (s) => 100 - (s.device.controls.adaptiveStrength ?? 50),
+      set: (v) => cmd('setControl', { control: 'adaptiveStrength', value: 100 - v }),
       enabled: aapReady, left: t('noise.lessNoise'), right: t('noise.moreNoise'),
     }))], t('noise.adaptive.foot'), { badge: 'exp' }));
   }
@@ -1162,7 +1163,8 @@ function headView() {
 function updateHead(sample) {
   const v = S.headView;
   if (!v || !v.head.isConnected) return;
-  const [, o2, o3] = sample.orientation;
+  const [o1, o2, o3] = sample.orientation;
+  if (!o1 && !o2 && !o3) return; // the first samples come before the sensors settle
   let c = S.headCal;
   if (!c || c.n < 10) {
     c = S.headCal = c || { n: 0, o2: 0, o3: 0 };

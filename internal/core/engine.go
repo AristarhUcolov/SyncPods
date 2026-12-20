@@ -135,6 +135,8 @@ type Engine struct {
 	audio         *AudioState
 	lastAudioPoll time.Time
 	lastHead      time.Time
+	headAsked     time.Time // when head tracking was last asked for
+	headLegacy    bool      // the legacy request went out too
 	ui            UIHooks
 	subs          map[*Subscription]struct{}
 
@@ -1506,9 +1508,8 @@ func (e *Engine) housekeeping() {
 	// is listening for head gestures).
 	if d := e.dev; d != nil && d.HeadTracking && e.windowsLocked() == 0 && e.gest == nil {
 		if e.session != nil && e.session.client != nil {
-			c := e.session.client
 			d.HeadTracking = false
-			e.enqueue(func() { _ = c.Send(aap.StopHeadTracking()) })
+			e.stopHeadLocked(e.session.client)
 			changed = true
 		}
 	}

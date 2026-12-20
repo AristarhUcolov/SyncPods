@@ -139,7 +139,7 @@ Booleans are `01` = on, `02` = off. Values are padded to four bytes.
 | `0x26` | personalized volume | boolean |
 | `0x28` | conversation awareness | boolean |
 | `0x2C` | hearing aid | [enrolled, enabled], booleans; SyncPods sends `0x33` with it |
-| `0x2E` | adaptive audio strength | 0 (less noise) – 100 (more) |
+| `0x2E` | Adaptive Audio's noise cancellation strength | 0 (lets the most noise in) – 100 (the least); the *Less noise* end of the slider is 100 |
 | `0x2F` | swipe to control amplification (hearing aid) | boolean |
 | `0x31` | charging case sounds | boolean |
 | `0x33` | hearing assist | boolean |
@@ -154,21 +154,31 @@ app shows the real state.
 #### Head tracking
 
 Start:
-`04 00 04 00 17 00 00 00 10 00 10 00 08 A1 02 42 0B 08 0E 10 02 1A 05 01 40 9C 00 00`
+`04 00 04 00 17 00 00 00 10 00 0F 00 08 73 42 0B 08 10 10 02 1A 05 01 40 9C 00 00`
 
 Stop:
-`04 00 04 00 17 00 00 00 10 00 11 00 08 7E 10 02 42 0B 08 4E 10 02 1A 05 01 00 00 00 00`
+`04 00 04 00 17 00 00 00 10 00 0F 00 08 75 42 0B 08 10 10 02 1A 05 01 00 00 00 00`
 
-Samples arrive as `0x0017` packets; SyncPods reads three orientation values
-at offsets 43, 45 and 47 and two accelerations at 51 and 53 (signed 16-bit,
-little-endian). This part is experimental.
+These ask for stream 16, a sample every 40 ms (`40 9C 00 00` = 40000 µs);
+AirPods 4 answer only them. Older firmware streams on the earlier request
+for stream 14 (`… 10 00 10 00 08 A1 02 42 0B 08 0E …`, stopped by
+`… 10 00 11 00 08 7E 10 02 42 0B 08 4E …`), which SyncPods sends when no
+sample has come two seconds after asking.
+
+Samples arrive as `0x0017` packets: `00 00 10 00`, the message length
+(16-bit, little-endian), then a protobuf message whose field 1 is a sequence
+number and field 7 a message whose field 3 holds the sample. In the sample,
+three orientation values sit at 20, 22 and 24 and two accelerations at 28
+and 30 (signed 16-bit, little-endian). The sequence number grows from one
+byte to two after 127, so SyncPods follows the fields instead of fixed
+offsets (`internal/aap/parse.go`). This part is experimental.
 
 The head view calibrates on the first samples and turns the second and
 third orientation values into angles: pitch = (o2 + o3) / 2 and yaw =
 (o2 − o3) / 2, where 32000 is 180°.
 
-Head gestures (nod to answer a call, shake to decline) come from the values
-at offsets 51 (side to side) and 53 (up and down). SyncPods smooths them,
+Head gestures (nod to answer a call, shake to decline) come from the two
+accelerations (side to side, up and down). SyncPods smooths them,
 counts swings above ±400 that alternate direction, and needs three of them
 within two seconds, with one direction clearly stronger than the other.
 Values above 6000 are calibration noise and are skipped.
@@ -377,7 +387,7 @@ AirPods (Bluetooth Classic, не BLE). В их записях SDP есть UUID 
 | `0x26` | персонализированная громкость | логическое |
 | `0x28` | адаптация к разговору | логическое |
 | `0x2C` | слуховой аппарат | [настроен, включён], логические; вместе с ним SyncPods отправляет `0x33` |
-| `0x2E` | сила адаптивного звука | 0 (меньше шума) – 100 (больше) |
+| `0x2E` | сила шумоподавления адаптивного звука | 0 (пропускает больше всего шума) – 100 (меньше всего); край ползунка «Меньше шума» — 100 |
 | `0x2F` | свайп для управления усилением (слуховой аппарат) | логическое |
 | `0x31` | звуки зарядного кейса | логическое |
 | `0x33` | помощь слуху | логическое |
@@ -392,22 +402,31 @@ AirPods сообщают настройки тем же пакетом, в то�
 #### Отслеживание головы
 
 Старт:
-`04 00 04 00 17 00 00 00 10 00 10 00 08 A1 02 42 0B 08 0E 10 02 1A 05 01 40 9C 00 00`
+`04 00 04 00 17 00 00 00 10 00 0F 00 08 73 42 0B 08 10 10 02 1A 05 01 40 9C 00 00`
 
 Стоп:
-`04 00 04 00 17 00 00 00 10 00 11 00 08 7E 10 02 42 0B 08 4E 10 02 1A 05 01 00 00 00 00`
+`04 00 04 00 17 00 00 00 10 00 0F 00 08 75 42 0B 08 10 10 02 1A 05 01 00 00 00 00`
 
-Отсчёты приходят пакетами `0x0017`; SyncPods читает три значения ориентации
-по смещениям 43, 45 и 47 и два ускорения по смещениям 51 и 53 (знаковые
-16-битные, little-endian). Эта часть экспериментальная.
+Они запрашивают поток 16, отсчёт каждые 40 мс (`40 9C 00 00` = 40000 мкс);
+AirPods 4 отвечают только на них. Старые прошивки передают данные по
+прежнему запросу потока 14 (`… 10 00 10 00 08 A1 02 42 0B 08 0E …`,
+остановка — `… 10 00 11 00 08 7E 10 02 42 0B 08 4E …`); SyncPods отправляет
+его, если через две секунды после запроса не пришло ни одного отсчёта.
+
+Отсчёты приходят пакетами `0x0017`: `00 00 10 00`, длина сообщения
+(16 бит, little-endian), затем сообщение protobuf, где поле 1 — номер
+отсчёта, а поле 7 — сообщение, в поле 3 которого лежит сам отсчёт. В отсчёте
+три значения ориентации — по смещениям 20, 22 и 24, два ускорения — по 28 и
+30 (знаковые 16-битные, little-endian). После 127 номер отсчёта занимает уже
+не один байт, а два, поэтому SyncPods идёт по полям, а не по фиксированным
+смещениям (`internal/aap/parse.go`). Эта часть экспериментальная.
 
 Вид головы калибруется по первым отсчётам и превращает второе и третье
 значения ориентации в углы: наклон (pitch) = (o2 + o3) / 2 и поворот (yaw) =
 (o2 − o3) / 2, где 32000 — это 180°.
 
 Жесты головой (кивнуть, чтобы ответить на звонок, покачать головой, чтобы
-отклонить) берутся из значений по смещениям 51 (из стороны в сторону) и 53
-(вверх-вниз). SyncPods сглаживает их, считает качания сильнее ±400 с
+отклонить) берутся из двух ускорений (из стороны в сторону и вверх-вниз). SyncPods сглаживает их, считает качания сильнее ±400 с
 чередованием направления и требует трёх таких качаний за две секунды, причём
 одно направление должно быть явно сильнее другого. Значения больше 6000 —
 шум калибровки, они пропускаются.

@@ -12,6 +12,7 @@
 package aap
 
 import (
+	"encoding/binary"
 	"fmt"
 	"unicode/utf8"
 )
@@ -95,7 +96,7 @@ const (
 	CtlPersonalizedVolume    ControlID = 0x26 // adaptive volume
 	CtlConversationAwareness ControlID = 0x28 // community-verified
 	CtlHearingAid            ControlID = 0x2C // [enrolled, enabled], each On/Off
-	CtlAdaptiveStrength      ControlID = 0x2E // adaptive audio: 0 (less noise) .. 100 (more)
+	CtlAdaptiveStrength      ControlID = 0x2E // Adaptive Audio's noise cancellation: 0 (lets the most noise in) .. 100 (the least)
 	CtlAmplificationSwipe    ControlID = 0x2F // swipe to change the hearing aid's amplification
 	CtlInCaseTone            ControlID = 0x31 // charging case sounds
 	CtlHearingAssist         ControlID = 0x33 // turned on and off with the hearing aid
@@ -344,14 +345,48 @@ func Rename(name string) ([]byte, error) {
 	return packet(OpRename, payload...), nil
 }
 
-// StartHeadTracking asks the AirPods to stream head orientation data.
+// StartHeadTracking asks the AirPods to stream head orientation samples
+// (stream 16, one sample every 40 ms). Current firmware, AirPods 4 among it,
+// answers only this request.
 func StartHeadTracking() []byte {
+	return packet(OpHeadTracking, 0x00, 0x00, 0x10, 0x00, 0x0F, 0x00, 0x08, 0x73, 0x42, 0x0B, 0x08, 0x10,
+		0x10, 0x02, 0x1A, 0x05, 0x01, 0x40, 0x9C, 0x00, 0x00)
+}
+
+// StopHeadTracking stops the stream StartHeadTracking started.
+func StopHeadTracking() []byte {
+	return packet(OpHeadTracking, 0x00, 0x00, 0x10, 0x00, 0x0F, 0x00, 0x08, 0x75, 0x42, 0x0B, 0x08, 0x10,
+		0x10, 0x02, 0x1A, 0x05, 0x01, 0x00, 0x00, 0x00, 0x00)
+}
+
+// StartHeadTrackingLegacy is the older request (stream 14), for firmware
+// that does not answer StartHeadTracking.
+func StartHeadTrackingLegacy() []byte {
 	return packet(OpHeadTracking, 0x00, 0x00, 0x10, 0x00, 0x10, 0x00, 0x08, 0xA1, 0x02, 0x42, 0x0B, 0x08,
 		0x0E, 0x10, 0x02, 0x1A, 0x05, 0x01, 0x40, 0x9C, 0x00, 0x00)
 }
 
-// StopHeadTracking stops the head orientation stream.
-func StopHeadTracking() []byte {
+// StopHeadTrackingLegacy stops the stream StartHeadTrackingLegacy started.
+func StopHeadTrackingLegacy() []byte {
 	return packet(OpHeadTracking, 0x00, 0x00, 0x10, 0x00, 0x11, 0x00, 0x08, 0x7E, 0x10, 0x02, 0x42, 0x0B,
 		0x08, 0x4E, 0x10, 0x02, 0x1A, 0x05, 0x01, 0x00, 0x00, 0x00, 0x00)
+}
+
+// HeadTrackingPacket builds a sample packet the way the AirPods send it,
+// for the demo and tests (see ParseHeadTracking).
+func HeadTrackingPacket(seq uint32, s HeadTracking) []byte {
+	sample := make([]byte, 58)
+	sample[0] = 0x01
+	put := func(at int, v int16) { binary.LittleEndian.PutUint16(sample[at:], uint16(v)) }
+	put(20, s.Orientation[0])
+	put(22, s.Orientation[1])
+	put(24, s.Orientation[2])
+	put(28, s.HorizontalAccel)
+	put(30, s.VerticalAccel)
+	inner := append([]byte{0x08, 0x10, 0x1A, byte(len(sample))}, sample...)
+	msg := binary.AppendUvarint([]byte{0x08}, uint64(seq))
+	msg = append(msg, 0x10, 0x03, 0x3A, byte(len(inner)))
+	msg = append(msg, inner...)
+	p := packet(OpHeadTracking, 0x00, 0x00, 0x10, 0x00, byte(len(msg)), byte(len(msg)>>8))
+	return append(p, msg...)
 }

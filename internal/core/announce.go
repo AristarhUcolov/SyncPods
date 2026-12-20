@@ -185,10 +185,9 @@ func (e *Engine) callGesturesLocked(a platform.Alert, st Settings) bool {
 func (e *Engine) beginGesturesLocked(key, caller string, test bool) {
 	started := e.gest != nil && e.gest.started
 	if !e.dev.HeadTracking {
-		c := e.session.client
 		e.dev.HeadTracking = true
 		started = true
-		e.enqueue(func() { _ = c.Send(aap.StartHeadTracking()) })
+		e.startHeadLocked(e.session.client)
 	}
 	timeout := gestureCallTimeout
 	if test {
@@ -209,8 +208,7 @@ func (e *Engine) endGesturesLocked() {
 	}
 	e.dev.HeadTracking = false
 	if e.session != nil && e.session.client != nil {
-		c := e.session.client
-		e.enqueue(func() { _ = c.Send(aap.StopHeadTracking()) })
+		e.stopHeadLocked(e.session.client)
 	}
 }
 

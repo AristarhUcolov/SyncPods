@@ -737,7 +737,8 @@ func (s *session) handle(p []byte) {
 			}
 		}
 	case aap.OpHeadTracking:
-		if len(pkt.Payload) > 4 && pkt.Payload[4] == 0x10 {
+		// Both requests end with the sample interval: zero stops the stream.
+		if n := len(pkt.Payload); n >= 4 && binary.LittleEndian.Uint32(pkt.Payload[n-4:]) != 0 {
 			s.startHead()
 		} else {
 			s.stopHead()
@@ -757,6 +758,7 @@ func (s *session) startHead() {
 		t := time.NewTicker(40 * time.Millisecond)
 		defer t.Stop()
 		start := time.Now()
+		var seq uint32
 		for {
 			select {
 			case <-stop:
@@ -770,15 +772,13 @@ func (s *session) startHead() {
 				gh, gv := s.gestureMotion()
 				yaw := 7000*math.Sin(x*0.7) + 3*gh
 				pitch := 2000*math.Sin(x*1.3) + 2*gv
-				p := make([]byte, 60)
-				copy(p, []byte{0x04, 0x00, 0x04, 0x00, 0x17, 0x00})
-				le16 := func(at int, v float64) { binary.LittleEndian.PutUint16(p[at:], uint16(int16(v))) }
-				le16(43, 19000+300*math.Sin(x*0.9))
-				le16(45, pitch+yaw)
-				le16(47, pitch-yaw)
-				le16(51, 300*math.Sin(x*2)+gh)
-				le16(53, 200*math.Cos(x*2)+gv)
-				s.push(p)
+				i16 := func(v float64) int16 { return int16(v) }
+				seq++
+				s.push(aap.HeadTrackingPacket(seq, aap.HeadTracking{
+					Orientation:     [3]int16{i16(19000 + 300*math.Sin(x*0.9)), i16(pitch + yaw), i16(pitch - yaw)},
+					HorizontalAccel: i16(300*math.Sin(x*2) + gh),
+					VerticalAccel:   i16(200*math.Cos(x*2) + gv),
+				}))
 			}
 		}
 	}()

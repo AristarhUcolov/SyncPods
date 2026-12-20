@@ -305,18 +305,78 @@ type HeadTracking struct {
 	VerticalAccel   int16    `json:"verticalAccel"`
 }
 
-// ParseHeadTracking decodes a head tracking data packet (raw packet including
-// header). Offsets follow community documentation and are experimental.
+// ParseHeadTracking decodes a head tracking sample (raw packet including the
+// header). After the opcode come 00 00 10 00, the message length (16-bit,
+// little-endian) and a protobuf message: field 1 is a sequence number, field
+// 7 a message whose field 3 holds the sample. The sample has three
+// orientation values at 20, 22 and 24 and the side-to-side and up-and-down
+// acceleration at 28 and 30 (signed 16-bit, little-endian). The sequence
+// number grows from one byte to two, so fixed offsets in the packet do not
+// work. Other 0x17 packets (acknowledgements, other streams) return false.
 func ParseHeadTracking(raw []byte) (HeadTracking, bool) {
-	if len(raw) < 55 {
+	if len(raw) < 12 || raw[6] != 0x00 || raw[7] != 0x00 || raw[8] != 0x10 || raw[9] != 0x00 {
 		return HeadTracking{}, false
 	}
-	le := func(i int) int16 { return int16(binary.LittleEndian.Uint16(raw[i : i+2])) }
+	msg := raw[12:]
+	if n := int(binary.LittleEndian.Uint16(raw[10:12])); n <= len(msg) {
+		msg = msg[:n]
+	}
+	inner, ok := protoBytes(msg, 7)
+	if !ok {
+		return HeadTracking{}, false
+	}
+	sample, ok := protoBytes(inner, 3)
+	if !ok || len(sample) < 32 {
+		return HeadTracking{}, false
+	}
+	le := func(i int) int16 { return int16(binary.LittleEndian.Uint16(sample[i : i+2])) }
 	return HeadTracking{
-		Orientation:     [3]int16{le(43), le(45), le(47)},
-		HorizontalAccel: le(51),
-		VerticalAccel:   le(53),
+		Orientation:     [3]int16{le(20), le(22), le(24)},
+		HorizontalAccel: le(28),
+		VerticalAccel:   le(30),
 	}, true
+}
+
+// protoBytes returns the first length-delimited field with this number in a
+// protobuf message.
+func protoBytes(msg []byte, field uint64) ([]byte, bool) {
+	for len(msg) > 0 {
+		key, n := binary.Uvarint(msg)
+		if n <= 0 {
+			return nil, false
+		}
+		msg = msg[n:]
+		switch key & 7 {
+		case 0: // varint
+			if _, n = binary.Uvarint(msg); n <= 0 {
+				return nil, false
+			}
+			msg = msg[n:]
+		case 1: // 64-bit
+			if len(msg) < 8 {
+				return nil, false
+			}
+			msg = msg[8:]
+		case 2: // length-delimited
+			size, n := binary.Uvarint(msg)
+			if n <= 0 || size > uint64(len(msg)-n) {
+				return nil, false
+			}
+			value := msg[n : n+int(size)]
+			if key>>3 == field {
+				return value, true
+			}
+			msg = msg[n+int(size):]
+		case 5: // 32-bit
+			if len(msg) < 4 {
+				return nil, false
+			}
+			msg = msg[4:]
+		default:
+			return nil, false
+		}
+	}
+	return nil, false
 }
 
 // StemPress is a press reported by the AirPods when the host handles presses.

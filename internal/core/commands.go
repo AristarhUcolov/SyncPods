@@ -280,18 +280,17 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 				return nil
 			}
 		}
-		e.mu.Unlock()
-		pkt := aap.StopHeadTracking()
-		if a.On {
-			pkt = aap.StartHeadTracking()
-		}
-		if err := e.sendRaw(pkt); err != nil {
+		c, err := e.clientLocked()
+		if err != nil {
+			e.mu.Unlock()
 			return err
 		}
-		e.mu.Lock()
-		if e.dev != nil {
-			e.dev.HeadTracking = a.On
+		if a.On {
+			e.startHeadLocked(c)
+		} else {
+			e.stopHeadLocked(c)
 		}
+		e.dev.HeadTracking = a.On
 		e.mu.Unlock()
 		e.changed()
 		return nil
