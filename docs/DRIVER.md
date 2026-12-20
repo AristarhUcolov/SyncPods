@@ -15,11 +15,13 @@ L2CAP channels, only the kernel can. The SyncPods driver is a small open-source
 kernel driver that opens this one channel for SyncPods. Everything else stays
 in the app: the protocol code is the same as on Linux.
 
-> **Status: experimental.** The driver is built by CI, but it has not yet been
-> tested with real AirPods. Test builds are signed only with a certificate
-> made on your own PC, so Windows loads them only in *test mode*. Without the
-> driver SyncPods works as before: battery, ear detection, auto-pause and the
-> pop-up come from the AirPods' broadcasts.
+> **Status: in testing.** Tested with AirPods 4 (ANC) on Windows 11 (x64,
+> with Memory integrity on): noise control, Adaptive Audio, conversation
+> awareness, exact battery, head tracking and the other settings work. Test
+> builds are signed only with a certificate made on your own PC, so Windows
+> loads them only in *test mode*. Without the driver SyncPods works as
+> before: battery, ear detection, auto-pause and the pop-up come from the
+> AirPods' broadcasts.
 
 ### How it works
 
@@ -161,8 +163,10 @@ L2CAP PSM `0x1001` (см. [PROTOCOL.md](PROTOCOL.md)). Windows не даёт
 единственный канал. Всё остальное делает приложение: код протокола тот же,
 что на Linux.
 
-> **Статус: экспериментальный.** Драйвер собирается в CI, но на настоящих
-> AirPods его ещё не проверяли. Тестовые сборки подписаны только сертификатом,
+> **Статус: проходит проверку.** Проверен с AirPods 4 (ANC) на Windows 11
+> (x64, с включённой «Целостностью памяти»): работают управление шумом,
+> адаптивный звук, адаптация к разговору, точный заряд, отслеживание головы и
+> остальные настройки. Тестовые сборки подписаны только сертификатом,
 > созданным на вашем же компьютере, поэтому Windows загружает их только в
 > *тестовом режиме*. Без драйвера SyncPods работает как прежде: заряд,
 > датчики уха, автопауза и окно при открытии кейса приходят из трансляций
