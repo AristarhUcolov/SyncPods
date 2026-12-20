@@ -11,6 +11,10 @@ import (
 // sample has come within headFallbackAfter of asking.
 const headFallbackAfter = 2 * time.Second
 
+// headStopGrace: samples this soon after a stop were on their way already,
+// and don't mean the AirPods kept streaming.
+const headStopGrace = 2 * time.Second
+
 // startHeadLocked asks the AirPods for head tracking samples.
 func (e *Engine) startHeadLocked(c *aap.Client) {
 	asked := time.Now()
@@ -32,7 +36,7 @@ func (e *Engine) startHeadLocked(c *aap.Client) {
 // stopHeadLocked stops the samples, whichever request started them.
 func (e *Engine) stopHeadLocked(c *aap.Client) {
 	legacy := e.headLegacy
-	e.headAsked, e.headLegacy = time.Time{}, false
+	e.headAsked, e.headLegacy, e.headStopped = time.Time{}, false, time.Now()
 	e.enqueue(func() {
 		_ = c.Send(aap.StopHeadTracking())
 		if legacy {

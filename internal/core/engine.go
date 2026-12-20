@@ -136,6 +136,7 @@ type Engine struct {
 	lastAudioPoll time.Time
 	lastHead      time.Time
 	headAsked     time.Time // when head tracking was last asked for
+	headStopped   time.Time // when it was last stopped
 	headLegacy    bool      // the legacy request went out too
 	ui            UIHooks
 	subs          map[*Subscription]struct{}
@@ -865,6 +866,7 @@ func (e *Engine) onAAP(s *aapSession, ev aap.Event) {
 				b.Single = part
 			}
 		}
+		b.Case = lastKnown(d.Battery.Case, d.Battery.Updated, b.Case)
 		b.Source, b.Updated = "aap", time.Now()
 		d.Battery = b
 		d.AAP = AAPConnected
@@ -891,9 +893,13 @@ func (e *Engine) onAAP(s *aapSession, ev aap.Event) {
 			e.enqueue(func() { e.duckApply(lvl) })
 		}
 	case aap.HeadTrackingEvent:
+		now := time.Now()
+		if !d.HeadTracking && now.Sub(e.headStopped) < headStopGrace {
+			changed = false // sent before the AirPods got the stop
+			break
+		}
 		changed = !d.HeadTracking
 		d.HeadTracking = true
-		now := time.Now()
 		if now.Sub(e.lastHead) >= 30*time.Millisecond {
 			e.lastHead = now
 			e.publishLocked("head", ev.Sample)
@@ -1138,6 +1144,9 @@ func (e *Engine) applyBLELocked(msg *ble.Proximity, n *nearbyEntry, now time.Tim
 				b.Left, b.Right, b.Case = exact(x.Left, b.Left), exact(x.Right, b.Right), exact(x.Case, b.Case)
 				b.Source = "ble-exact"
 			}
+		}
+		if !d.Model.Caps.SingleBattery {
+			b.Case = lastKnown(d.Battery.Case, d.Battery.Updated, b.Case)
 		}
 		d.Battery = b
 		e.checkLowBatteryLocked()

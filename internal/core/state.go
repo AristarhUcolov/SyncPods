@@ -95,6 +95,11 @@ type BatteryPart struct {
 	// Optimized: on the charger, but optimized charging holds the level
 	// below 100% for now.
 	Optimized bool `json:"optimized,omitempty"`
+	// LastKnown: not reported now; Level is the last level reported, at
+	// Seen. AirPods tell the case's charge only while one of them is
+	// inside. The part stays unavailable: only the UI shows it, marked.
+	LastKnown bool      `json:"lastKnown,omitempty"`
+	Seen      time.Time `json:"seen,omitzero"`
 }
 
 // Battery holds all battery levels of a device.
@@ -116,6 +121,21 @@ func unknownBattery() Battery {
 
 func partFromPod(p ble.Pod) BatteryPart {
 	return BatteryPart{Level: p.Battery, Charging: p.Charging, Available: p.Battery >= 0}
+}
+
+// lastKnown keeps a part's last level, reported at prevAt, when the next
+// report leaves it out: AirPods tell the case's charge only while one of
+// them is inside, so it would vanish as soon as both are in the ears.
+func lastKnown(prev BatteryPart, prevAt time.Time, next BatteryPart) BatteryPart {
+	switch {
+	case next.Available || prev.Level < 0 || prev.Level > 100:
+		return next
+	case prev.Available:
+		return BatteryPart{Level: prev.Level, LastKnown: true, Seen: prevAt}
+	case prev.LastKnown:
+		return prev
+	}
+	return next
 }
 
 // Ear positions.

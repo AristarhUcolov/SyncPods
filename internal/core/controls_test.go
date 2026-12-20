@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/AristarhUcolov/SyncPods/internal/aap"
 	"github.com/AristarhUcolov/SyncPods/internal/models"
@@ -118,6 +119,48 @@ func TestOptimizedChargingAndModelNumber(t *testing.T) {
 	}
 }
 
+// AirPods report the case as disconnected while both are out of it: its
+// last level stays, marked, for the UI alone.
+func TestCaseLastKnown(t *testing.T) {
+	e := NewEngine(demo.New(nil), NewSettingsStore(""), nil, "test")
+	s := &aapSession{}
+	e.session = s
+	e.dev = &Device{Model: models.LookupOrUnknown(0x201B), ModelSource: "did", Battery: unknownBattery(), Ear: unknownEar()}
+	report := func(level int, status aap.BatteryStatus) {
+		e.onAAP(s, aap.BatteryEvent{Entries: []aap.BatteryEntry{
+			{Component: aap.ComponentLeft, Level: 70, Status: aap.BatteryDischarging},
+			{Component: aap.ComponentRight, Level: 80, Status: aap.BatteryDischarging},
+			{Component: aap.ComponentCase, Level: level, Status: status},
+		}})
+	}
+
+	// A case never seen stays unknown.
+	report(0, aap.BatteryDisconnected)
+	if c := e.dev.Battery.Case; c.Available || c.LastKnown {
+		t.Errorf("unseen case = %+v", c)
+	}
+
+	report(45, aap.BatteryDischarging)
+	seen := e.dev.Battery.Updated
+	for i := 0; i < 2; i++ {
+		report(0, aap.BatteryDisconnected)
+		if c := e.dev.Battery.Case; c.Available || !c.LastKnown || c.Level != 45 || !c.Seen.Equal(seen) {
+			t.Fatalf("case after both left it (report %d) = %+v", i+1, c)
+		}
+	}
+	if got := batterySummary("en", e.dev.Battery, e.dev.Model); got != "L 70% · R 80%" {
+		t.Errorf("summary = %q", got)
+	}
+	if smp := sampleFrom(time.Now(), e.dev.Battery, Ear{}); smp.C != -1 {
+		t.Errorf("history keeps the case at %d", smp.C)
+	}
+
+	report(44, aap.BatteryCharging)
+	if c := e.dev.Battery.Case; !c.Available || c.LastKnown || c.Level != 44 || !c.Seen.IsZero() || !c.Charging {
+		t.Errorf("case back in use = %+v", c)
+	}
+}
+
 func TestKeyCodes(t *testing.T) {
 	ld := &LastDevice{Address: "AC:DE:48:00:11:22", IRK: "1f6c2b9a5503e17d42b80c916e27d438", EncKey: "a4197c02d85e33b1600fe94a872dc516"}
 	code := ld.KeyCode()
@@ -155,5 +198,26 @@ func TestKeyCodes(t *testing.T) {
 	}
 	if eng.irkAddr != "AC:DE:48:00:11:22" || len(eng.encKey) != 16 {
 		t.Errorf("keys not live: %s", eng.irkAddr)
+	}
+}
+
+// Samples sent before the AirPods got a stop don't turn head tracking back
+// on; a stream that goes on shows.
+func TestHeadSamplesAfterStop(t *testing.T) {
+	e := NewEngine(demo.New(nil), NewSettingsStore(""), nil, "test")
+	s := &aapSession{}
+	e.session = s
+	e.dev = &Device{Model: models.LookupOrUnknown(0x201B), ModelSource: "did", Battery: unknownBattery(), Ear: unknownEar()}
+	sample := aap.HeadTrackingEvent{Sample: aap.HeadTracking{Orientation: [3]int16{100, 200, 300}}}
+
+	e.headStopped = time.Now()
+	e.onAAP(s, sample)
+	if e.dev.HeadTracking {
+		t.Error("a late sample turned head tracking on")
+	}
+	e.headStopped = time.Now().Add(-headStopGrace)
+	e.onAAP(s, sample)
+	if !e.dev.HeadTracking {
+		t.Error("a stream that goes on doesn't show")
 	}
 }

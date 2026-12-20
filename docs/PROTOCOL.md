@@ -106,7 +106,7 @@ Every packet after the handshake is:
 
 | Opcode | Direction | Meaning |
 |---|---|---|
-| `0x0004` | ← | battery: `count`, then `count ×` [component, `01`, level %, status, `01`]; component `01` single, `02` right, `04` left, `08` case; status `01` charging, `02` discharging, `04` disconnected, `05` optimized charging (on the charger, held back) |
+| `0x0004` | ← | battery: `count`, then `count ×` [component, `01`, level %, status, `01`]; component `01` single, `02` right, `04` left, `08` case; status `01` charging, `02` discharging, `04` disconnected, `05` optimized charging (on the charger, held back). The case is `04` (level 0) while no AirPod is in it, so SyncPods keeps its last level and shows it as such |
 | `0x0006` | ← | ear detection: [primary pod, secondary pod], each `00` in ear, `01` out of ear, `02` in the case |
 | `0x0009` | ↔ | a setting (see below): [id, v0, v1, v2, v3] |
 | `0x000F` | → | notification subscription |
@@ -130,7 +130,7 @@ Booleans are `01` = on, `02` = off. Values are padded to four bytes.
 | `0x0D` | listening mode | `01` off, `02` noise cancellation, `03` transparency, `04` adaptive |
 | `0x17` | press speed | `00` default, `01` slower, `02` slowest |
 | `0x18` | press-and-hold duration | `00` default, `01` shorter, `02` shortest |
-| `0x1A` | modes that press-and-hold cycles through | bitmask: `01` off, `02` noise cancellation, `04` transparency, `08` adaptive |
+| `0x1A` | modes that press-and-hold cycles through | bitmask: `01` off, `02` noise cancellation, `04` transparency, `08` adaptive. AirPods 4 (ANC) don't report it on connecting |
 | `0x1B` | noise cancellation with one AirPod | boolean |
 | `0x1F` | tone (chime) volume | 0 – 100 |
 | `0x23` | volume swipe duration | `00` default, `01` longer, `02` longest |
@@ -353,7 +353,7 @@ AirPods (Bluetooth Classic, не BLE). В их записях SDP есть UUID 
 
 | Код | Направление | Значение |
 |---|---|---|
-| `0x0004` | ← | заряд: `count`, затем `count ×` [компонент, `01`, заряд %, состояние, `01`]; компонент `01` единственный, `02` правый, `04` левый, `08` кейс; состояние `01` заряжается, `02` разряжается, `04` отключён, `05` оптимизированная зарядка (на зарядке, но заряд придержан) |
+| `0x0004` | ← | заряд: `count`, затем `count ×` [компонент, `01`, заряд %, состояние, `01`]; компонент `01` единственный, `02` правый, `04` левый, `08` кейс; состояние `01` заряжается, `02` разряжается, `04` отключён, `05` оптимизированная зарядка (на зарядке, но заряд придержан). Кейс приходит как `04` (заряд 0), пока в нём нет ни одного наушника, поэтому SyncPods хранит его последний заряд и показывает его с пометкой |
 | `0x0006` | ← | датчики уха: [основной наушник, второй наушник], каждый `00` в ухе, `01` не в ухе, `02` в кейсе |
 | `0x0009` | ↔ | настройка (см. ниже): [id, v0, v1, v2, v3] |
 | `0x000F` | → | подписка на уведомления |
@@ -378,7 +378,7 @@ AirPods (Bluetooth Classic, не BLE). В их записях SDP есть UUID 
 | `0x0D` | режим прослушивания | `01` выкл., `02` шумоподавление, `03` прозрачность, `04` адаптивный |
 | `0x17` | скорость нажатия | `00` по умолчанию, `01` медленнее, `02` ещё медленнее |
 | `0x18` | длительность нажатия и удержания | `00` по умолчанию, `01` короче, `02` ещё короче |
-| `0x1A` | режимы, между которыми переключает удержание | битовая маска: `01` выкл., `02` шумоподавление, `04` прозрачность, `08` адаптивный |
+| `0x1A` | режимы, между которыми переключает удержание | битовая маска: `01` выкл., `02` шумоподавление, `04` прозрачность, `08` адаптивный. AirPods 4 (ANC) не сообщают его при подключении |
 | `0x1B` | шумоподавление с одним наушником | логическое |
 | `0x1F` | громкость сигналов | 0 – 100 |
 | `0x23` | длительность свайпа громкости | `00` по умолчанию, `01` дольше, `02` ещё дольше |

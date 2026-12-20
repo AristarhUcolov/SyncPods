@@ -94,7 +94,9 @@ On Android, allow *Nearby devices* and notifications when asked: they are needed
 
 The same table is in the app (*Features*), with a note for each line.
 
-✅ Works · 🧪 Beta · 🔵 Built in · ➖ Not on this system · ❌ Apple only
+✅ Works · 🧪 Beta · 🧩 With driver · 🔵 Built in · ➖ Not on this system · ❌ Apple only
+
+🧩 Windows doesn't let apps open the AirPods control channel; SyncPods' own open driver does. For now it installs only in test mode: see the [driver guide](docs/DRIVER.md).
 
 **Connection**
 
@@ -116,7 +118,7 @@ The same table is in the app (*Features*), with a note for each line.
 | Case battery | ✅ | ✅ | ✅ |
 | Low battery notifications | ✅ | ✅ | ✅ |
 | Exact percentage | 🧪 | ✅ | 🧪 |
-| Optimized charging | ➖ | 🧪 | 🧪 |
+| Optimized charging | 🧩 | 🧪 | 🧪 |
 | Battery widget | ✅ | ✅ | ✅ |
 | Battery history and time left | ✅ | ✅ | ✅ |
 
@@ -126,12 +128,12 @@ The same table is in the app (*Features*), with a note for each line.
 |---|:-:|:-:|:-:|
 | Rename AirPods | ➖ | ✅ | 🧪 |
 | Press and hold actions | 🔵 | 🔵 | 🔵 |
-| Choose press-and-hold modes | ➖ | ✅ | 🧪 |
-| Press speed, hold and swipe duration | ➖ | 🧪 | 🧪 |
-| Swipe volume control on/off | ➖ | 🧪 | 🧪 |
-| Turn ear detection on or off | ➖ | 🧪 | 🧪 |
-| Charging case sounds | ➖ | 🧪 | 🧪 |
-| Tone volume | ➖ | 🧪 | 🧪 |
+| Choose press-and-hold modes | 🧩 | ✅ | 🧪 |
+| Press speed, hold and swipe duration | 🧩 | 🧪 | 🧪 |
+| Swipe volume control on/off | 🧩 | 🧪 | 🧪 |
+| Turn ear detection on or off | 🧩 | 🧪 | 🧪 |
+| Charging case sounds | 🧩 | 🧪 | 🧪 |
+| Tone volume | 🧩 | 🧪 | 🧪 |
 
 **Playback**
 
@@ -144,20 +146,20 @@ The same table is in the app (*Features*), with a note for each line.
 | Auto-resume when put back | ✅ | ✅ | ✅ |
 | Using one AirPod | 🔵 | 🔵 | 🔵 |
 | Apple Music | 🔵 | 🔵 | 🔵 |
-| Equalizer in the AirPods | ➖ | 🧪 | 🧪 |
-| Pause when falling asleep | ➖ | 🧪 | 🧪 |
+| Equalizer in the AirPods | 🧩 | 🧪 | 🧪 |
+| Pause when falling asleep | 🧩 | 🧪 | 🧪 |
 
 **Noise Control and Hearing**
 
 | Feature | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
-| Active Noise Cancellation | ➖ | ✅ | 🧪 |
-| Transparency mode | ➖ | ✅ | 🧪 |
-| Adaptive Audio | ➖ | ✅ | 🧪 |
-| Noise control without opening the app | ➖ | ✅ | 🧪 |
-| Conversation Awareness | ➖ | ✅ | 🧪 |
-| Noise cancellation with one AirPod | ➖ | ✅ | 🧪 |
-| Personalized Volume | ➖ | ✅ | 🧪 |
+| Active Noise Cancellation | 🧩 | ✅ | 🧪 |
+| Transparency mode | 🧩 | ✅ | 🧪 |
+| Adaptive Audio | 🧩 | ✅ | 🧪 |
+| Noise control without opening the app | 🧩 | ✅ | 🧪 |
+| Conversation Awareness | 🧩 | ✅ | 🧪 |
+| Noise cancellation with one AirPod | 🧩 | ✅ | 🧪 |
+| Personalized Volume | 🧩 | ✅ | 🧪 |
 | Loud Sound Reduction | 🔵 | 🔵 | 🔵 |
 | Hearing Test | ❌ | ❌ | ❌ |
 | Hearing Aid | ➖ | 🧪 | ➖ |
@@ -171,7 +173,7 @@ The same table is in the app (*Features*), with a note for each line.
 |---|:-:|:-:|:-:|
 | Spatial Audio | ❌ | ❌ | ❌ |
 | Personalized Spatial Audio | ❌ | ❌ | ❌ |
-| Head tracking data | ➖ | 🧪 | 🧪 |
+| Head tracking data | 🧩 | 🧪 | 🧪 |
 | Dolby Atmos | 🔵 | 🔵 | 🔵 |
 | Adaptive EQ | 🔵 | 🔵 | 🔵 |
 
@@ -189,9 +191,9 @@ The same table is in the app (*Features*), with a note for each line.
 | Feature | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
 | Answer and end calls | 🔵 | 🔵 | 🔵 |
-| Mute or hang up with a press | ➖ | 🧪 | 🧪 |
+| Mute or hang up with a press | 🧩 | 🧪 | 🧪 |
 | Microphone | 🔵 | 🔵 | 🔵 |
-| Choose the microphone: left, right or automatic | ➖ | 🧪 | 🧪 |
+| Choose the microphone: left, right or automatic | 🧩 | 🧪 | 🧪 |
 | Noise reduction in calls | 🔵 | 🔵 | 🔵 |
 | Voice Isolation | ❌ | ❌ | ❌ |
 | FaceTime | ❌ | ❌ | ❌ |
@@ -234,7 +236,7 @@ The same table is in the app (*Features*), with a note for each line.
 
 | Feature | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
-| Firmware version | ➖ | ✅ | 🧪 |
+| Firmware version | 🧩 | ✅ | 🧪 |
 | Firmware updates | ❌ | ❌ | ❌ |
 | Reset instructions | ✅ | ✅ | ✅ |
 | Reconnect | 🔵 | ✅ | 🔵 |
@@ -385,7 +387,9 @@ SyncPods показывает только те настройки, которы
 
 Та же таблица есть в приложении (раздел «Возможности»), с пояснением к каждой строке.
 
-✅ Работает · 🧪 Бета · 🔵 Встроено · ➖ Нет в этой ОС · ❌ Только Apple
+✅ Работает · 🧪 Бета · 🧩 С драйвером · 🔵 Встроено · ➖ Нет в этой ОС · ❌ Только Apple
+
+🧩 Windows не даёт приложениям открыть канал управления AirPods; это делает собственный открытый драйвер SyncPods. Пока он ставится только в тестовом режиме: см. [руководство по драйверу](docs/DRIVER.md#русский).
 
 **Подключение**
 
@@ -407,7 +411,7 @@ SyncPods показывает только те настройки, которы
 | Заряд кейса | ✅ | ✅ | ✅ |
 | Уведомления о низком заряде | ✅ | ✅ | ✅ |
 | Точный процент | 🧪 | ✅ | 🧪 |
-| Оптимизированная зарядка | ➖ | 🧪 | 🧪 |
+| Оптимизированная зарядка | 🧩 | 🧪 | 🧪 |
 | Виджет заряда | ✅ | ✅ | ✅ |
 | История заряда и оставшееся время | ✅ | ✅ | ✅ |
 
@@ -417,12 +421,12 @@ SyncPods показывает только те настройки, которы
 |---|:-:|:-:|:-:|
 | Переименование AirPods | ➖ | ✅ | 🧪 |
 | Действия нажатия и удержания | 🔵 | 🔵 | 🔵 |
-| Выбор режимов для удержания | ➖ | ✅ | 🧪 |
-| Скорость нажатия, длительность удержания и свайпа | ➖ | 🧪 | 🧪 |
-| Вкл./выкл. громкость свайпом | ➖ | 🧪 | 🧪 |
-| Вкл./выкл. датчики уха | ➖ | 🧪 | 🧪 |
-| Звуки кейса | ➖ | 🧪 | 🧪 |
-| Громкость сигналов | ➖ | 🧪 | 🧪 |
+| Выбор режимов для удержания | 🧩 | ✅ | 🧪 |
+| Скорость нажатия, длительность удержания и свайпа | 🧩 | 🧪 | 🧪 |
+| Вкл./выкл. громкость свайпом | 🧩 | 🧪 | 🧪 |
+| Вкл./выкл. датчики уха | 🧩 | 🧪 | 🧪 |
+| Звуки кейса | 🧩 | 🧪 | 🧪 |
+| Громкость сигналов | 🧩 | 🧪 | 🧪 |
 
 **Воспроизведение**
 
@@ -435,20 +439,20 @@ SyncPods показывает только те настройки, которы
 | Автопродолжение при надевании | ✅ | ✅ | ✅ |
 | Использование одного наушника | 🔵 | 🔵 | 🔵 |
 | Apple Music | 🔵 | 🔵 | 🔵 |
-| Эквалайзер в AirPods | ➖ | 🧪 | 🧪 |
-| Пауза при засыпании | ➖ | 🧪 | 🧪 |
+| Эквалайзер в AirPods | 🧩 | 🧪 | 🧪 |
+| Пауза при засыпании | 🧩 | 🧪 | 🧪 |
 
 **Шумоподавление и слух**
 
 | Функция | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
-| Активное шумоподавление | ➖ | ✅ | 🧪 |
-| Режим прозрачности | ➖ | ✅ | 🧪 |
-| Адаптивный звук | ➖ | ✅ | 🧪 |
-| Режимы шума без открытия приложения | ➖ | ✅ | 🧪 |
-| Адаптация к разговору | ➖ | ✅ | 🧪 |
-| Шумоподавление с одним наушником | ➖ | ✅ | 🧪 |
-| Персонализированная громкость | ➖ | ✅ | 🧪 |
+| Активное шумоподавление | 🧩 | ✅ | 🧪 |
+| Режим прозрачности | 🧩 | ✅ | 🧪 |
+| Адаптивный звук | 🧩 | ✅ | 🧪 |
+| Режимы шума без открытия приложения | 🧩 | ✅ | 🧪 |
+| Адаптация к разговору | 🧩 | ✅ | 🧪 |
+| Шумоподавление с одним наушником | 🧩 | ✅ | 🧪 |
+| Персонализированная громкость | 🧩 | ✅ | 🧪 |
 | Снижение громких звуков | 🔵 | 🔵 | 🔵 |
 | Проверка слуха | ❌ | ❌ | ❌ |
 | Слуховой аппарат | ➖ | 🧪 | ➖ |
@@ -462,7 +466,7 @@ SyncPods показывает только те настройки, которы
 |---|:-:|:-:|:-:|
 | Пространственное аудио | ❌ | ❌ | ❌ |
 | Персонализированное пространственное аудио | ❌ | ❌ | ❌ |
-| Данные отслеживания головы | ➖ | 🧪 | 🧪 |
+| Данные отслеживания головы | 🧩 | 🧪 | 🧪 |
 | Dolby Atmos | 🔵 | 🔵 | 🔵 |
 | Адаптивный эквалайзер | 🔵 | 🔵 | 🔵 |
 
@@ -480,9 +484,9 @@ SyncPods показывает только те настройки, которы
 | Функция | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
 | Ответ и завершение звонков | 🔵 | 🔵 | 🔵 |
-| Выключение микрофона или завершение звонка нажатием | ➖ | 🧪 | 🧪 |
+| Выключение микрофона или завершение звонка нажатием | 🧩 | 🧪 | 🧪 |
 | Микрофон | 🔵 | 🔵 | 🔵 |
-| Выбор микрофона: левый, правый или автоматически | ➖ | 🧪 | 🧪 |
+| Выбор микрофона: левый, правый или автоматически | 🧩 | 🧪 | 🧪 |
 | Шумоподавление в звонках | 🔵 | 🔵 | 🔵 |
 | Изоляция голоса | ❌ | ❌ | ❌ |
 | FaceTime | ❌ | ❌ | ❌ |
@@ -525,7 +529,7 @@ SyncPods показывает только те настройки, которы
 
 | Функция | Windows | Linux | Android |
 |---|:-:|:-:|:-:|
-| Версия прошивки | ➖ | ✅ | 🧪 |
+| Версия прошивки | 🧩 | ✅ | 🧪 |
 | Обновление прошивки | ❌ | ❌ | ❌ |
 | Инструкция по сбросу | ✅ | ✅ | ✅ |
 | Переподключение | 🔵 | ✅ | 🔵 |

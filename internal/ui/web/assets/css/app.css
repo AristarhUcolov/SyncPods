@@ -176,6 +176,8 @@ button { font: inherit; color: inherit; }
   gap: 6px;
 }
 .group > .foot { font-size: 12.5px; color: var(--text-2); margin: 8px 16px 0; line-height: 1.5; }
+.group > .foot.nudge { animation: nudge 2.4s ease; }
+@keyframes nudge { from, 70% { color: var(--orange); } }
 .card { background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
 
 .row {
@@ -403,6 +405,9 @@ html[data-theme="dark"] .badge.green { color: var(--green); }
 .ring.low .bar { stroke: var(--orange); }
 .ring.crit .bar { stroke: var(--red); }
 .ring.unknown .bar { stroke: transparent; }
+/* The last level the case reported, while both AirPods are out of it. */
+.ring.stale .bar { stroke: var(--text-3); }
+.ring.stale .pct { color: var(--text-2); }
 .ring .glyph { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-2); }
 .part-ico { width: 25px; height: 25px; }
 .ring .bolt {
@@ -472,12 +477,14 @@ html[data-theme="dark"] .badge.green { color: var(--green); }
 }
 .st.yes { background: rgba(52, 199, 89, 0.16); color: #1f8a3b; }
 .st.exp { background: rgba(255, 149, 0, 0.16); color: #c26d00; }
+.st.driver { background: rgba(88, 86, 214, 0.14); color: var(--indigo); }
 .st.native { background: rgba(0, 122, 255, 0.13); color: var(--accent); }
 .st.planned { background: rgba(175, 82, 222, 0.15); color: var(--purple); }
 .st.no { background: rgba(142, 142, 147, 0.16); color: var(--text-2); }
 .st.na { background: transparent; color: var(--text-3); box-shadow: inset 0 0 0 1px var(--sep); }
 html[data-theme="dark"] .st.yes { color: var(--green); }
 html[data-theme="dark"] .st.exp { color: #ffb340; }
+html[data-theme="dark"] .st.driver { color: #a09eff; }
 .platform-pick { margin: 0 0 20px; }
 
 /* ------------------------------------------------------------------ support */

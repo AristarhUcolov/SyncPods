@@ -455,21 +455,32 @@ const keepEar aap.EarState = 0xFF
 
 func (d *device) setEar(left, right aap.EarState) {
 	d.mu.Lock()
+	wasInCase := d.inCaseLocked()
 	if left != keepEar {
 		d.leftEar = left
 	}
 	if right != keepEar {
 		d.rightEar = right
 	}
-	pkt := earPacket(d.leftEar, d.rightEar)
+	pkts := [][]byte{earPacket(d.leftEar, d.rightEar)}
+	if d.inCaseLocked() != wasInCase {
+		pkts = append(pkts, d.batteryPacketLocked(false)) // the case joins or leaves
+	}
 	d.mu.Unlock()
-	d.push(pkt)
+	for _, p := range pkts {
+		d.push(p)
+	}
+}
+
+// inCaseLocked tells whether an AirPod is in the case.
+func (d *device) inCaseLocked() bool {
+	return d.leftEar == aap.InCase || d.rightEar == aap.InCase
 }
 
 func (d *device) setBattery(l, r int) {
 	d.mu.Lock()
 	d.left, d.right = l, r
-	pkt := d.batteryPacketLocked()
+	pkt := d.batteryPacketLocked(false)
 	d.mu.Unlock()
 	d.push(pkt)
 }
@@ -485,7 +496,7 @@ func (d *device) drain() {
 	if d.caseChg && d.caseLvl < 100 {
 		d.caseLvl++
 	}
-	pkt := d.batteryPacketLocked()
+	pkt := d.batteryPacketLocked(false)
 	d.mu.Unlock()
 	d.push(pkt)
 }
@@ -503,7 +514,10 @@ func (d *device) conversation() {
 	}
 }
 
-func (d *device) batteryPacketLocked() []byte {
+// batteryPacketLocked reports the battery. Like real AirPods, it has the
+// case's level only while an AirPod is in it, and in the report sent on
+// connecting.
+func (d *device) batteryPacketLocked(connecting bool) []byte {
 	st := func(charging bool) byte {
 		if charging {
 			return byte(aap.BatteryCharging)
@@ -512,10 +526,14 @@ func (d *device) batteryPacketLocked() []byte {
 	}
 	leftChg := d.leftEar == aap.InCase
 	rightChg := d.rightEar == aap.InCase
+	caseLvl, caseSt := byte(d.caseLvl), st(d.caseChg)
+	if !connecting && !d.inCaseLocked() {
+		caseLvl, caseSt = 0, byte(aap.BatteryDisconnected)
+	}
 	return []byte{0x04, 0x00, 0x04, 0x00, 0x04, 0x00, 0x03,
 		byte(aap.ComponentRight), 0x01, byte(d.right), st(rightChg), 0x01,
 		byte(aap.ComponentLeft), 0x01, byte(d.left), st(leftChg), 0x01,
-		byte(aap.ComponentCase), 0x01, byte(d.caseLvl), st(d.caseChg), 0x01}
+		byte(aap.ComponentCase), 0x01, caseLvl, caseSt, 0x01}
 }
 
 func earPacket(primary, secondary aap.EarState) []byte {
@@ -677,7 +695,7 @@ func (s *session) handle(p []byte) {
 	case aap.OpNotifications:
 		d.mu.Lock()
 		pkts := [][]byte{
-			d.batteryPacketLocked(),
+			d.batteryPacketLocked(true),
 			earPacket(d.leftEar, d.rightEar),
 			aap.SetListeningMode(d.mode),
 			aap.Control(aap.CtlListeningModeCycle, d.cycle),

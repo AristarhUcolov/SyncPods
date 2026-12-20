@@ -87,7 +87,7 @@ func TestUIKeysExist(t *testing.T) {
 		t.Fatal("feature list not found")
 	}
 	all = all[start : start+end]
-	features := regexp.MustCompile(`\['([a-zA-Z]+)', '([a-z]+)', '(?:yes|exp|native|planned|no)'`)
+	features := regexp.MustCompile(`\['([a-zA-Z]+)', '([a-z]+)', '(?:yes|exp|driver|native|planned|no)'`)
 	groups := map[string]bool{}
 	for _, m := range features.FindAllStringSubmatch(all, -1) {
 		need(t, en, "f."+m[1])
@@ -100,7 +100,7 @@ func TestUIKeysExist(t *testing.T) {
 		need(t, en, "fg."+g)
 	}
 	lists := map[string][]string{
-		"st.":              {"yes", "exp", "native", "planned", "na", "no"},
+		"st.":              {"yes", "exp", "driver", "native", "planned", "na", "no"},
 		"nav.":             {"overview", "noise", "controls", "audio", "battery", "devices", "about", "features", "settings", "support"},
 		"mode.":            {"off", "transparency", "adaptive", "anc", "off.d", "transparency.d", "adaptive.d", "anc.d"},
 		"part.":            {"left", "right", "case", "single"},

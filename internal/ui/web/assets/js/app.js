@@ -53,6 +53,14 @@ function dateTime(iso) {
   return d.toLocaleString(S.lang, { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+// asOf: the time of day for today, else the date and time.
+function asOf(iso) {
+  const d = new Date(iso);
+  if (isNaN(d) || d.getFullYear() < 2000) return '—';
+  if (d.toDateString() !== new Date().toDateString()) return dateTime(iso);
+  return d.toLocaleTimeString(S.lang, { hour: 'numeric', minute: '2-digit' });
+}
+
 // ---------------------------------------------------------------------------
 // DOM helpers
 
@@ -445,7 +453,9 @@ function ring(part, label) {
   });
   const pct = h('div', { class: 'pct', text: '—' });
   const tl = h('div', { class: 'tl', hidden: true, title: t('timeLeft.hint') });
-  el.append(box, pct, h('div', { class: 'lbl', text: label }), tl);
+  // The last level a part reported (the case, while both AirPods are out).
+  const last = h('div', { class: 'tl', hidden: true, text: t('battery.lastKnown.short') });
+  el.append(box, pct, h('div', { class: 'lbl', text: label }), tl, last);
   const bar = box.querySelector('.bar');
   // Time left at the usual pace (big rings only), in minutes.
   el.setTimeLeft = (min) => {
@@ -453,13 +463,19 @@ function ring(part, label) {
     tl.textContent = min ? '≈ ' + fmtMinutes(min) : '';
   };
   el.update = (p) => {
-    const known = !!(p && p.available && p.level >= 0);
+    const live = !!(p && p.available && p.level >= 0);
+    const stale = !live && !!(p && p.lastKnown && p.level >= 0);
+    const known = live || stale;
     el.classList.toggle('unknown', !known);
-    el.classList.toggle('charging', known && p.charging);
-    el.classList.toggle('low', known && p.level <= 20 && p.level > 10);
-    el.classList.toggle('crit', known && p.level <= 10);
+    el.classList.toggle('stale', stale);
+    el.classList.toggle('charging', live && p.charging);
+    el.classList.toggle('low', live && p.level <= 20 && p.level > 10);
+    el.classList.toggle('crit', live && p.level <= 10);
     bar.style.strokeDashoffset = known ? C * (1 - p.level / 100) : C;
     pct.textContent = known ? p.level + '%' : '—';
+    last.hidden = !stale;
+    if (stale) el.title = t('battery.lastKnown', { time: asOf(p.seen) });
+    else el.removeAttribute('title');
   };
   return el;
 }
@@ -546,10 +562,10 @@ function noiseSelector() {
   return wrap;
 }
 
-// Explains why device controls are unavailable.
 // The Windows driver guide, opened at the reader's language.
 const driverGuideURL = () => `${S.meta.links.repo}/blob/main/docs/DRIVER.md` + (S.lang === 'ru' ? '#' + encodeURIComponent('русский') : '');
 
+// Explains why device controls are unavailable.
 function aapNotice() {
   const holder = h('div');
   bind((s) => {
@@ -719,28 +735,10 @@ function pageNoise(p) {
   }
   p.append(group(t('noise.title'), [noiseSelector()], t('noise.holdHint')));
 
-  if (s.caps.aap) {
-    const modes = noiseModes(s);
-    const rows = modes.map((m) => {
-      const check = h('input', { type: 'checkbox', class: 'check' });
-      check.addEventListener('change', async () => {
-        const cur = new Set(S.state.device.controls.listeningCycle || []);
-        if (check.checked) cur.add(m); else cur.delete(m);
-        const next = modes.filter((x) => cur.has(x));
-        S.busy.set('cycle', Date.now() + 2500);
-        const ok = await cmd('setListeningCycle', { modes: next });
-        if (!ok) { S.busy.delete('cycle'); runUpdaters(); }
-      });
-      bind((s) => {
-        check.disabled = !aapReady(s);
-        if (!isBusy('cycle')) check.checked = (s.device.controls.listeningCycle || []).includes(m);
-      });
-      return row({ title: t('mode.' + m), sub: t('mode.' + m + '.d'), right: check });
-    });
-    p.append(group(t('noise.cycle'), rows, t('noise.cycleFoot')));
-  }
+  if (s.caps.aap) p.append(cycleGroup(noiseModes(s)));
 
-  if (s.caps.aap && c.oneBudAnc) {
+  // Also where the AirPods report the setting (AirPods 4 with ANC do).
+  if (s.caps.aap && (c.oneBudAnc || s.device.controls.oneBudAnc != null)) {
     p.append(group('', [controlToggle('oneBudAnc', t('noise.oneBud'), t('noise.oneBud.sub'))]));
   }
 
@@ -780,6 +778,57 @@ function pageNoise(p) {
     p.append(group(t('noise.lsr'), [row({ icon: 'warning', iconColor: 'var(--orange)', title: t('noise.lsr.t'), sub: t('noise.lsr.d') })]));
   }
   if (s.caps.att && s.caps.attSetup === 'device-id' && c.transparency && s.settings.experimental) p.append(deviceIdGroup());
+}
+
+// cycleGroup: the modes "press and hold" switches between. The AirPods take
+// two or more. Some (AirPods 4) never say which ones they use, so a first
+// pick waits here for a second one; like an iPhone, the last two stay.
+function cycleGroup(modes) {
+  const reported = (s) => s.device?.controls?.listeningCycle || [];
+  let draft = null; // fewer than two picks, not sent yet
+  const foot = (s) => {
+    if (draft) return t('noise.cycleMore');
+    return t(reported(s).length ? 'noise.cycleFoot' : 'noise.cycleUnknown');
+  };
+  const nudge = () => {
+    const f = g.querySelector('.foot');
+    if (!f) return;
+    f.textContent = t('noise.cycleFoot');
+    f.classList.remove('nudge');
+    void f.offsetWidth;
+    f.classList.add('nudge');
+  };
+  const rows = modes.map((m) => {
+    const check = h('input', { type: 'checkbox', class: 'check' });
+    check.addEventListener('change', async () => {
+      const cur = new Set(draft || reported(S.state));
+      if (check.checked) cur.add(m); else cur.delete(m);
+      const next = modes.filter((x) => cur.has(x));
+      if (next.length >= 2) {
+        draft = null;
+        S.busy.set('cycle', Date.now() + 2500);
+        const ok = await cmd('setListeningCycle', { modes: next });
+        if (!ok) S.busy.delete('cycle');
+        runUpdaters();
+        return;
+      }
+      if (!draft && reported(S.state).length >= 2) {
+        check.checked = true;
+        nudge();
+        return;
+      }
+      draft = next.length ? new Set(next) : null;
+      runUpdaters();
+    });
+    bind((s) => {
+      check.disabled = !aapReady(s);
+      if (draft) check.checked = draft.has(m);
+      else if (!isBusy('cycle')) check.checked = reported(s).includes(m);
+    });
+    return row({ title: t('mode.' + m), sub: t('mode.' + m + '.d'), right: check });
+  });
+  const g = group(t('noise.cycle'), rows, foot);
+  return g;
 }
 
 // adjustmentRows: Apple's sliders for Transparency and the hearing aid.
@@ -1054,13 +1103,13 @@ function pageAudio(p) {
 
   // Spatial audio & head tracking
   const spatial = [row({ icon: 'globe', iconColor: 'var(--indigo)', title: t('spatial.t'), sub: t('spatial.d'), right: h('span', { class: 'st no', text: t('st.no') }) })];
-  if (d && s.caps.aap && d.model.caps.headTracking && s.settings.experimental) {
+  if (d && s.caps.aap && d.model.caps.headTracking) {
     spatial.push(row({
       icon: 'head', iconColor: '#30b0c7', title: [t('head.t'), badge('exp')], sub: t('head.d'),
       right: btn(d.headTracking ? t('head.stop') : t('head.start'), () => cmd('headTracking', { on: !S.state.device.headTracking }), d.headTracking ? 'gray small' : 'small'),
     }));
   }
-  p.append(group(t('spatial.group'), spatial, d && d.model.caps.headTracking && !s.settings.experimental && s.caps.aap ? t('head.enableExp') : null));
+  p.append(group(t('spatial.group'), spatial));
   if (d && d.headTracking) p.append(headView());
 
   // Background sounds
@@ -1187,7 +1236,9 @@ function pageBattery(p) {
     if (!s.device) return '';
     const b = s.device.battery;
     const held = [b.left, b.right, b.case, b.single].some((x) => x && x.optimized);
-    return t('battery.source.' + (b.source || 'none') + '.d') + (held ? ' ' + t('battery.optimizedNow') : '');
+    const caseLast = b.case && !b.case.available && b.case.lastKnown;
+    return t('battery.source.' + (b.source || 'none') + '.d') + (held ? ' ' + t('battery.optimizedNow') : '') +
+      (caseLast ? ' ' + t('battery.lastKnown', { time: asOf(b.case.seen) }) : '');
   }));
   p.append(historyGroup());
   const dc = s.device.model.caps;
@@ -1645,8 +1696,15 @@ function pageFeatures(p) {
     for (const f of FEATURES) counts[f[S.featPlatform]] = (counts[f[S.featPlatform]] || 0) + 1;
     const total = FEATURES.length;
     const works = (counts.yes || 0) + (counts.native || 0) + (counts.exp || 0);
-    list.replaceChildren(
-      h('p', { class: 'page-sub', style: 'margin-top:-6px', text: t('features.summary', { works, total, platform: t('platform.' + S.featPlatform) }) }),
+    const summary = t('features.summary', { works, total, platform: t('platform.' + S.featPlatform) }) +
+      (counts.driver ? ' ' + t('features.driverMore', { n: counts.driver }) : '');
+    const top = [h('p', { class: 'page-sub', style: 'margin-top:-6px', text: summary })];
+    // On Windows, what the driver adds and where to get it.
+    if (counts.driver) {
+      top.push(group('', [notice('blue', 'info', t('features.driver.t'), t('features.driver.d'),
+        [btn(t('aap.driverGuide'), () => open(driverGuideURL()), 'gray small')])]));
+    }
+    list.replaceChildren(...top,
       ...GROUPS.map((g) => group(t('fg.' + g), FEATURES.filter((f) => f.group === g).map((f) =>
         row({ title: t('f.' + f.id), sub: has('f.' + f.id + '.n') ? t('f.' + f.id + '.n') : null, right: h('span', { class: 'st ' + f[S.featPlatform], text: t('st.' + f[S.featPlatform]) }) })))));
   }
@@ -1852,7 +1910,7 @@ function updateSidebar() {
 }
 
 // Settings shown only once the AirPods report them (newer firmware).
-const REPORTED = ['eq', 'hangUpOnce', 'sleepDetection', 'chargeLimit', 'hearingAid'];
+const REPORTED = ['eq', 'hangUpOnce', 'sleepDetection', 'chargeLimit', 'hearingAid', 'oneBudAnc', 'amplificationSwipe'];
 
 function structureSig(s) {
   const d = s.device;
