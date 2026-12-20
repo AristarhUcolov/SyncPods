@@ -2,7 +2,7 @@
 // project needs: PNG/ICO assets, Android launcher icons and the Windows
 // resource objects (.syso) with icon, manifest and version information.
 //
-//	go run ./tools/genicons -version 1.2.0
+//	go run ./tools/genicons -version 1.3.0
 //
 // It is run from the repository root.
 package main
@@ -24,7 +24,7 @@ import (
 )
 
 func main() {
-	ver := flag.String("version", "1.2.0", "version written into the Windows resources")
+	ver := flag.String("version", "1.3.0", "version written into the Windows resources")
 	flag.Parse()
 
 	write("internal/assets/icon.png", pngBytes(render(256)))
