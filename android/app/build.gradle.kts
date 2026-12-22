@@ -6,7 +6,7 @@ plugins {
 }
 
 // VERSION=1.2.3 sets the version (build.sh and CI pass it).
-val appVersion = (System.getenv("VERSION") ?: "1.3.0").removePrefix("v")
+val appVersion = (System.getenv("VERSION") ?: "1.4.0").removePrefix("v")
 val appVersionCode = appVersion.substringBefore('-').split('.')
     .map { it.toIntOrNull() ?: 0 }
     .let { (it + listOf(0, 0, 0)).take(3) }
