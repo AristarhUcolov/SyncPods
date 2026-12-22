@@ -56,10 +56,11 @@ codebase in Go.
 - **Announce**: new messages are read aloud while you wear your AirPods (Linux, Android); on Android also who is calling.
 - **Head gestures** on Android: nod to answer a call, shake your head to decline.\*
 - **Share audio** on Linux: listen on your AirPods and on other headphones or speakers at the same time.
+- **Its own Windows driver** for noise control and the other settings, which SyncPods installs and removes by itself ([driver guide](docs/DRIVER.md)). Until Microsoft signs it, it works in Windows test mode.
 - **An honest feature list** inside the app: what works on your system and what only Apple can do.
 - **English and Russian**, light and dark theme, no account, no telemetry.
 
-\* Needs the AirPods control channel: always on Linux, on Android when the phone allows it ([see below](#why-some-boxes-are-empty)), not on Windows.
+\* Needs the AirPods control channel: always on Linux, on Android when the phone allows it ([see below](#why-some-boxes-are-empty)), on Windows with the SyncPods driver.
 
 ### Supported headphones
 
@@ -76,7 +77,8 @@ Get the latest version from [Releases](https://github.com/AristarhUcolov/SyncPod
 
 | System | File | Notes |
 |---|---|---|
-| Windows 10 and 11 | `SyncPods-windows-amd64.exe` (`arm64` for ARM PCs) | one file, no installer. Uses WebView2, built into Windows 11 and installed with Edge on Windows 10; without it the window opens in your browser. |
+| Windows 10 and 11 | `SyncPods-windows-amd64.exe` (`arm64` for ARM PCs) | one file, no installer. Uses WebView2, built into Windows 11 and installed with Edge on Windows 10; without it the window opens in your browser. Carries the SyncPods driver and installs it when you ask (*Settings → SyncPods driver*). |
+| Windows driver | `SyncPods-<version>-windows-driver.zip` | only to install the driver by hand ([driver guide](docs/DRIVER.md#install-by-hand)): SyncPods installs it by itself. |
 | Linux | `syncpods-<version>-linux-amd64.tar.gz` (or `arm64`) | unpack and run `./install.sh` (no root). Needs BlueZ. |
 | Android 8.0 and newer | `SyncPods-<version>-android-debug.apk` (`…-android.apk` once releases are signed) | allow installing apps from your browser or file manager. Each test build is signed with a new key, so uninstall the previous version before installing a new one; its settings are reset. |
 
@@ -96,7 +98,7 @@ The same table is in the app (*Features*), with a note for each line.
 
 ✅ Works · 🧪 Beta · 🧩 With driver · 🔵 Built in · ➖ Not on this system · ❌ Apple only
 
-🧩 Windows doesn't let apps open the AirPods control channel; SyncPods' own open driver does. For now it installs only in test mode: see the [driver guide](docs/DRIVER.md).
+🧩 Windows doesn't let apps open the AirPods control channel; SyncPods' own open driver does, and SyncPods installs it by itself (*Settings → SyncPods driver*). Until Microsoft signs it, it works only in Windows test mode: see the [driver guide](docs/DRIVER.md).
 
 **Connection**
 
@@ -252,7 +254,7 @@ The same table is in the app (*Features*), with a note for each line.
 
 #### Why some boxes are empty
 
-- **Windows** gives apps Bluetooth Low Energy and RFCOMM, but not Bluetooth Classic L2CAP, the channel AirPods use for their settings. Everything that comes from the AirPods' broadcasts works: battery, ear detection, auto-pause, the pop-up. The [SyncPods driver](docs/DRIVER.md) opens that channel on Windows too: tested with AirPods 4 (ANC), noise control, head tracking and the other settings work; until Microsoft signs it, it needs Windows test mode. Settings changed once on Linux, Android or an Apple device stay stored in the AirPods. The broadcasts carry the exact battery encrypted with your AirPods' keys, which only that channel hands out: copy the key code in SyncPods on Linux or Android (*Devices → AirPods Keys*) and enter it on Windows to get exact percentages there.
+- **Windows** gives apps Bluetooth Low Energy and RFCOMM, but not Bluetooth Classic L2CAP, the channel AirPods use for their settings. Everything that comes from the AirPods' broadcasts works: battery, ear detection, auto-pause, the pop-up. The [SyncPods driver](docs/DRIVER.md) opens that channel on Windows too: tested with AirPods 4 (ANC), noise control, head tracking and the other settings work. SyncPods installs it by itself; until Microsoft signs it, it needs Windows test mode. Settings changed once on Linux, Android or an Apple device stay stored in the AirPods. The broadcasts carry the exact battery encrypted with your AirPods' keys, which only that channel hands out: copy the key code in SyncPods on Linux or Android (*Devices → AirPods Keys*) and enter it on Windows to get exact percentages there.
 - **Android** has no public API for that channel. SyncPods uses a hidden one. Without root it opens on Android 17, on Pixel phones with the March 2026 update of Android 16 and the latest Google Play system update, and on OnePlus, OPPO and realme phones with Android 16; older versions usually need root. SyncPods tries and tells you plainly; everything else works either way.
 - **Hearing Aid, customized Transparency and Conversation Boost** are shared by the AirPods only with Apple devices. On Linux the computer can present itself as one: add `DeviceID = bluetooth:004C:0000:0000` to the `[General]` section of `/etc/bluetooth/main.conf` and restart Bluetooth (SyncPods shows this hint when it is needed). Other Bluetooth devices may then also see the computer as an Apple device, and AirPods may disconnect now and then in this mode; remove the line to undo. On Android it takes root hooks, which SyncPods doesn't use.
 - **Apple only**: features that live in iCloud, iOS or Apple's servers (Apple Account pairing, automatic switching, Find My, Siri, Health, firmware updates, Live Translation, Apple's spatial audio) do not exist outside Apple devices. No app can bring them.
@@ -272,7 +274,7 @@ SyncPods never touches the audio stream, so it adds no delay and no loss. Qualit
 - **No pop-up when the case opens.** Turn on Bluetooth and, in *Devices → Detection*, *Scan for AirPods* and *Pop-up When the Case Opens*; on Android also allow *Nearby devices*. *Preview the pop-up* in the same place shows it without AirPods. If the pop-up appears only right next to the computer or phone, move *Detection range* toward *Far*.
 - **Android shows no battery, or the wrong model.** Open *Devices*: under *Nearby* your AirPods should appear marked *Yours*. If a notice asks for Location, turn it on: some phones pass Bluetooth broadcasts to apps only then (SyncPods doesn't use your location). Until broadcasts arrive, SyncPods shows the one combined level the AirPods report to the phone, if the phone has it. A wrong model can be chosen under *Devices → Model*.
 - **The battery moves in steps of 10%.** That is what AirPods broadcast to everyone. Exact percentages come over the control channel, or on Windows with the key code ([see above](#why-some-boxes-are-empty)).
-- **Noise control and other settings are missing.** They need the AirPods control channel, which Windows offers only with the [SyncPods driver](docs/DRIVER.md) and Android only on some phones ([see above](#why-some-boxes-are-empty)). The *Features* page shows what works on your system.
+- **Noise control and other settings are missing.** They need the AirPods control channel, which Windows offers only with the [SyncPods driver](docs/DRIVER.md) (*Settings → SyncPods driver*) and Android only on some phones ([see above](#why-some-boxes-are-empty)). The *Features* page shows what works on your system.
 - **Anything else.** *Support the Project → Report a Problem* opens a GitHub report with diagnostics already added: version, system, model and firmware, without names, Bluetooth addresses or serial numbers. If you are asked for the log, it is `%AppData%\SyncPods\syncpods.log` on Windows and `~/.config/syncpods/syncpods.log` on Linux. It contains the names and Bluetooth addresses of your devices: remove them before posting it.
 
 ### Privacy and security
@@ -297,6 +299,8 @@ SyncPods is free and will stay free. If it saved you from buying an app, you can
 - [Ko-fi](https://ko-fi.com/AristarhUcolov)
 - [Buy Me a Coffee](https://buymeacoffee.com/aristarh.ucolov)
 - [DonationAlerts](https://www.donationalerts.com/c/aristarh_ucolov)
+
+**The first goal: a signed Windows driver.** For Windows to load the driver without test mode, Microsoft has to sign it, and Microsoft signs only for developers with an extended validation (EV) code signing certificate, a few hundred dollars a year. Your support pays for it, and then the driver installs in one click, with Secure Boot on ([details](docs/DRIVER.md#a-signed-release)).
 
 Bug reports, translations and pull requests help just as much.
 
@@ -349,10 +353,11 @@ AirPods, iPhone, Siri, iCloud and Find My are trademarks of Apple Inc. SyncPods 
 - **Чтение вслух**: новые сообщения читаются вслух, пока AirPods у вас в ушах (Linux, Android); на Android — ещё и кто звонит.
 - **Жесты головой** на Android: кивните, чтобы ответить на звонок, покачайте головой, чтобы отклонить.\*
 - **Общий звук** на Linux: слушайте одно и то же в AirPods и в других наушниках или колонках одновременно.
+- **Собственный драйвер для Windows** для управления шумом и остальных настроек: SyncPods сам его устанавливает и удаляет ([руководство](docs/DRIVER.md#русский)). Пока драйвер не подписан Microsoft, он работает в тестовом режиме Windows.
 - **Честный список функций** прямо в приложении: что работает в вашей системе и что умеет только Apple.
 - **Русский и английский**, светлая и тёмная тема, без аккаунта и без телеметрии.
 
-\* Нужен канал управления AirPods: на Linux — всегда, на Android — если телефон его разрешает ([подробнее ниже](#почему-не-всё-работает-везде)), на Windows — нет.
+\* Нужен канал управления AirPods: на Linux — всегда, на Android — если телефон его разрешает ([подробнее ниже](#почему-не-всё-работает-везде)), на Windows — с драйвером SyncPods.
 
 ### Поддерживаемые наушники
 
@@ -369,7 +374,8 @@ SyncPods показывает только те настройки, которы
 
 | Система | Файл | Примечания |
 |---|---|---|
-| Windows 10 и 11 | `SyncPods-windows-amd64.exe` (`arm64` для ПК на ARM) | один файл, без установки. Использует WebView2: он встроен в Windows 11 и ставится вместе с Edge в Windows 10; без него окно откроется в браузере. |
+| Windows 10 и 11 | `SyncPods-windows-amd64.exe` (`arm64` для ПК на ARM) | один файл, без установки. Использует WebView2: он встроен в Windows 11 и ставится вместе с Edge в Windows 10; без него окно откроется в браузере. Содержит драйвер SyncPods и устанавливает его, когда вы попросите (*Настройки → Драйвер SyncPods*). |
+| Драйвер для Windows | `SyncPods-<версия>-windows-driver.zip` | только чтобы установить драйвер вручную ([руководство](docs/DRIVER.md#установить-вручную)): SyncPods устанавливает его сам. |
 | Linux | `syncpods-<версия>-linux-amd64.tar.gz` (или `arm64`) | распакуйте и запустите `./install.sh` (root не нужен). Нужен BlueZ. |
 | Android 8.0 и новее | `SyncPods-<версия>-android-debug.apk` (`…-android.apk`, когда релизы станут подписанными) | разрешите установку приложений из браузера или файлового менеджера. Каждая тестовая сборка подписана новым ключом, поэтому перед установкой новой версии удалите предыдущую; её настройки сбросятся. |
 
@@ -389,7 +395,7 @@ SyncPods показывает только те настройки, которы
 
 ✅ Работает · 🧪 Бета · 🧩 С драйвером · 🔵 Встроено · ➖ Нет в этой ОС · ❌ Только Apple
 
-🧩 Windows не даёт приложениям открыть канал управления AirPods; это делает собственный открытый драйвер SyncPods. Пока он ставится только в тестовом режиме: см. [руководство по драйверу](docs/DRIVER.md#русский).
+🧩 Windows не даёт приложениям открыть канал управления AirPods; это делает собственный открытый драйвер SyncPods, и SyncPods сам его устанавливает (*Настройки → Драйвер SyncPods*). Пока драйвер не подписан Microsoft, он работает только в тестовом режиме Windows: см. [руководство по драйверу](docs/DRIVER.md#русский).
 
 **Подключение**
 
@@ -545,7 +551,7 @@ SyncPods показывает только те настройки, которы
 
 #### Почему не всё работает везде
 
-- **Windows** даёт приложениям Bluetooth Low Energy и RFCOMM, но не Bluetooth Classic L2CAP — канал, через который AirPods принимают настройки. Всё, что приходит из трансляций самих AirPods, работает: заряд, датчики уха, автопауза, окно при открытии кейса. [Драйвер SyncPods](docs/DRIVER.md#русский) открывает этот канал и на Windows: с AirPods 4 (ANC) проверены управление шумом, отслеживание головы и остальные настройки; пока драйвер не подписан Microsoft, нужен тестовый режим Windows. Настройки, один раз изменённые на Linux, Android или устройстве Apple, сохраняются в самих AirPods. Точный заряд AirPods передают в трансляциях в зашифрованном виде, а ключи выдают только по этому каналу: скопируйте код ключей в SyncPods на Linux или Android (*Устройства → Ключи AirPods*) и введите его на Windows — там тоже появится точный заряд.
+- **Windows** даёт приложениям Bluetooth Low Energy и RFCOMM, но не Bluetooth Classic L2CAP — канал, через который AirPods принимают настройки. Всё, что приходит из трансляций самих AirPods, работает: заряд, датчики уха, автопауза, окно при открытии кейса. [Драйвер SyncPods](docs/DRIVER.md#русский) открывает этот канал и на Windows: с AirPods 4 (ANC) проверены управление шумом, отслеживание головы и остальные настройки. SyncPods сам его устанавливает; пока драйвер не подписан Microsoft, нужен тестовый режим Windows. Настройки, один раз изменённые на Linux, Android или устройстве Apple, сохраняются в самих AirPods. Точный заряд AirPods передают в трансляциях в зашифрованном виде, а ключи выдают только по этому каналу: скопируйте код ключей в SyncPods на Linux или Android (*Устройства → Ключи AirPods*) и введите его на Windows — там тоже появится точный заряд.
 - **Android** не даёт для этого канала открытого API. SyncPods использует скрытый. Без root он открывается на Android 17, на Pixel с мартовским обновлением Android 16 (2026) и свежим системным обновлением Google Play, а также на OnePlus, OPPO и realme с Android 16; на более старых версиях обычно нужен root. SyncPods пробует и честно сообщает результат; всё остальное работает в любом случае.
 - **Слуховой аппарат, своя настройка прозрачности и усиление разговора**: эти настройки AirPods открывают только устройствам Apple. На Linux компьютер может представляться таким устройством: добавьте `DeviceID = bluetooth:004C:0000:0000` в раздел `[General]` файла `/etc/bluetooth/main.conf` и перезапустите Bluetooth (SyncPods сам подскажет, когда это нужно). После этого и другие Bluetooth-устройства могут видеть компьютер как устройство Apple, а AirPods в этом режиме иногда отключаются; чтобы отменить, удалите строку. На Android для этого нужен root-перехват, которого в SyncPods нет.
 - **Только Apple**: функции, которые живут в iCloud, iOS или на серверах Apple (сопряжение через Apple Account, автопереключение, «Локатор», Siri, «Здоровье», обновление прошивки, живой перевод, пространственное аудио Apple), за пределами устройств Apple не существуют. Их не может дать ни одно приложение.
@@ -565,7 +571,7 @@ SyncPods не трогает аудиопоток, поэтому не доба�
 - **Не появляется окно при открытии кейса.** Включите Bluetooth, а в *Устройства → Обнаружение* — *Искать AirPods* и *Окно при открытии кейса*; на Android разрешите ещё доступ к *устройствам поблизости*. Кнопка *Показать окно* там же покажет его без AirPods. Если окно появляется, только когда кейс совсем рядом, сдвиньте *Дальность обнаружения* к *Далеко*.
 - **Android не показывает заряд или ошибся с моделью.** Откройте *Устройства*: в разделе *Поблизости* ваши AirPods должны быть с пометкой *Ваши*. Если появилось сообщение о геолокации, включите её: некоторые телефоны передают приложениям Bluetooth-сигналы только с ней (ваше местоположение SyncPods не использует). Пока сигналов нет, SyncPods показывает общий уровень заряда, который AirPods сообщают телефону, если телефон его знает. Неверную модель можно выбрать в *Устройства → Модель*.
 - **Заряд меняется шагами по 10 %.** Так AirPods сообщают заряд всем вокруг. Точные проценты приходят по каналу управления, а на Windows — с кодом ключей ([подробнее выше](#почему-не-всё-работает-везде)).
-- **Нет управления шумом и других настроек.** Им нужен канал управления AirPods: в Windows он есть только с [драйвером SyncPods](docs/DRIVER.md#русский), а на Android открывается только на некоторых телефонах ([подробнее выше](#почему-не-всё-работает-везде)). Раздел «Возможности» показывает, что работает в вашей системе.
+- **Нет управления шумом и других настроек.** Им нужен канал управления AirPods: в Windows он есть только с [драйвером SyncPods](docs/DRIVER.md#русский) (*Настройки → Драйвер SyncPods*), а на Android открывается только на некоторых телефонах ([подробнее выше](#почему-не-всё-работает-везде)). Раздел «Возможности» показывает, что работает в вашей системе.
 - **Что-то другое.** *Помощь проекту → Сообщить о проблеме* откроет отчёт на GitHub с уже добавленной диагностикой: версия, система, модель и прошивка — без имён, Bluetooth-адресов и серийных номеров. Если попросят журнал, он лежит в `%AppData%\SyncPods\syncpods.log` на Windows и в `~/.config/syncpods/syncpods.log` на Linux. В нём есть имена и Bluetooth-адреса ваших устройств: удалите их перед публикацией.
 
 ### Приватность и безопасность
@@ -590,6 +596,8 @@ SyncPods бесплатен и останется бесплатным. Если
 - [Ko-fi](https://ko-fi.com/AristarhUcolov)
 - [Buy Me a Coffee](https://buymeacoffee.com/aristarh.ucolov)
 - [DonationAlerts](https://www.donationalerts.com/c/aristarh_ucolov)
+
+**Первая цель — подписанный драйвер для Windows.** Чтобы Windows загружала драйвер без тестового режима, его должна подписать Microsoft, а она подписывает только разработчикам с сертификатом подписи кода с расширенной проверкой (EV) — несколько сотен долларов в год. Ваша поддержка оплатит его, и тогда драйвер будет ставиться в один клик, с включённым Secure Boot ([подробнее](docs/DRIVER.md#подписанный-выпуск)).
 
 Сообщения об ошибках, переводы и pull request'ы помогают не меньше.
 

@@ -148,6 +148,11 @@ type Engine struct {
 	share         *ShareState
 	lastSharePoll time.Time
 
+	// The driver setup (driver.go). driverHold keeps the control channel
+	// closed while the driver is installed or removed.
+	driver     *DriverState
+	driverHold bool
+
 	// duck is only touched by the action goroutine.
 	duck duckState
 
@@ -190,6 +195,9 @@ func NewEngine(backend platform.Backend, store *SettingsStore, log *slog.Logger,
 	}
 	if on, err := backend.Autostart(); err == nil {
 		e.autostart = on
+	}
+	if ds, ok := backend.(platform.DriverSetup); ok {
+		e.driver = &DriverState{DriverStatus: ds.DriverStatus()}
 	}
 	return e
 }
@@ -377,6 +385,10 @@ func (e *Engine) State() State {
 		d := *e.dev
 		s.Device = &d
 	}
+	if e.driver != nil {
+		d := *e.driver
+		s.Driver = &d
+	}
 	for _, n := range e.nearby {
 		m := models.LookupOrUnknown(n.msg.ProductID)
 		nb := Nearby{Address: n.addr, Model: m, RSSI: int(n.rssi), Seen: n.seen, Mine: n.mine,
@@ -486,6 +498,7 @@ func (e *Engine) handleEvent(ev platform.Event) {
 		}
 		e.mu.Unlock()
 		e.changed()
+		e.refreshDriver()
 	}
 }
 
@@ -741,7 +754,7 @@ func (e *Engine) rememberLocked() {
 // AAP session
 
 func (e *Engine) startAAPIfPossibleLocked(d platform.Device) {
-	if !e.caps.AAP || e.dev == nil {
+	if !e.caps.AAP || e.dev == nil || e.driverHold {
 		return
 	}
 	if !d.AAP && !d.Apple {

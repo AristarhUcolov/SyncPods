@@ -42,6 +42,8 @@ type Backend struct {
 	Lang string
 	// NotifyFunc shows notifications with the real OS (optional).
 	NotifyFunc func(platform.Notification) error
+	// DriverDelay is how long a step of the simulated driver setup takes.
+	DriverDelay time.Duration
 
 	mu        sync.Mutex
 	events    chan<- platform.Event
@@ -55,6 +57,7 @@ type Backend struct {
 	sharing   []string
 	messages  int
 	ringing   bool
+	drv       driverSim
 }
 
 // New creates a demo backend.
@@ -69,15 +72,29 @@ func New(log *slog.Logger) *Backend {
 		dev:       newDevice(),
 		media:     &media{playing: true, log: log},
 		volume:    &volume{level: 0.6},
+		drv:       newDriverSim(),
+
+		DriverDelay: 1500 * time.Millisecond,
 	}
 }
 
 func (b *Backend) Name() string { return "demo" }
 
 func (b *Backend) Caps() platform.Caps {
-	return platform.Caps{AAP: true, BLE: true, Media: true, Volume: true, Balance: true,
+	c := platform.Caps{AAP: true, BLE: true, Media: true, Volume: true, Balance: true,
 		ConnectControl: true, Notifications: true, Autostart: true, Demo: true,
 		Announce: true, AnnounceCalls: true, CallControl: true, AudioShare: true, ATT: true}
+	// The simulated driver setup (driver.go) can take the control channel away.
+	b.mu.Lock()
+	d := b.drv
+	b.mu.Unlock()
+	if !d.works() {
+		c.AAP, c.AAPNote = false, "windows"
+		if d.installed {
+			c.AAPNote = "windows-unsigned"
+		}
+	}
+	return c
 }
 
 func (b *Backend) emit(ev platform.Event) {

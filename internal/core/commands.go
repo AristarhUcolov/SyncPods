@@ -58,6 +58,8 @@ var allowedURLs = map[string]bool{
 	"settings:sound":         true,
 	"settings:accessibility": true,
 	"settings:notifications": true,
+	// Where Microsoft keeps BitLocker recovery keys (the driver setup).
+	"https://account.microsoft.com/devices/recoverykey": true,
 	// Android: the notification access page (announcements) and the app's
 	// own settings page (permissions).
 	"settings:notification-access":             true,
@@ -517,6 +519,22 @@ func (e *Engine) Command(ctx context.Context, name string, args json.RawMessage)
 			return cmdErr("share-failed", "%v", err)
 		}
 		e.pollShare()
+		return nil
+
+	case "driver":
+		var a struct {
+			Step string `json:"step"`
+		}
+		if err := decode(args, &a); err != nil {
+			return err
+		}
+		return e.driverStep(a.Step)
+
+	case "driverStatus":
+		if _, ok := e.backend.(platform.DriverSetup); !ok {
+			return platform.ErrNotSupported
+		}
+		e.refreshDriver()
 		return nil
 
 	case "openURL":

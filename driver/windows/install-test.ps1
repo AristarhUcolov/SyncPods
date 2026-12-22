@@ -14,8 +14,9 @@ mode. docs/DRIVER.md describes every step (in English and Russian). In short:
 
 The script makes a test certificate, signs the driver with it, trusts the
 certificate on this PC only and then deletes its private key, so nothing else
-can ever be signed with it. Then it installs the driver. uninstall-test.ps1
-undoes all of this.
+can ever be signed with it. Then it replaces earlier builds of the driver with
+this one. uninstall-test.ps1 undoes all of this. SyncPods for Windows runs
+these scripts itself (Settings -> SyncPods driver).
 
 Part of SyncPods, https://github.com/AristarhUcolov/SyncPods (GNU GPL v3.0).
 #>
@@ -28,6 +29,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# A failure prints one line, which SyncPods shows in its driver setup.
+trap { Write-Host "error: $($_.Exception.Message)"; exit 1 }
 $subject = 'CN=SyncPods Test Driver'
 
 if (-not $Path) {
@@ -75,8 +78,21 @@ finally {
     Remove-Item "Cert:\LocalMachine\My\$($cert.Thumbprint)" -DeleteKey
 }
 
+# Remove the packages of earlier builds first: then the AirPods get this one
+# even when it has the same version (SyncPods' "Install again"), and Windows
+# keeps no packages signed with certificates it no longer trusts.
+$old = Get-WindowsDriver -Online | Where-Object { $_.OriginalFileName -like '*\syncpodsaap.inf' }
+foreach ($package in $old) {
+    pnputil /delete-driver $package.Driver /uninstall /force
+    if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
+        throw "pnputil could not remove $($package.Driver) (exit code $LASTEXITCODE)."
+    }
+}
+
 pnputil /add-driver $inf /install
-if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010) {
+# 259: the driver is added, but no device took it now (no AirPods paired
+# yet, or they have this driver already). Windows uses it when they come.
+if ($LASTEXITCODE -ne 0 -and $LASTEXITCODE -ne 3010 -and $LASTEXITCODE -ne 259) {
     throw "pnputil could not install the driver (exit code $LASTEXITCODE)."
 }
 

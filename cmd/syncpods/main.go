@@ -57,7 +57,12 @@ func main() {
 	statusMode := flag.Bool("status", false, "print the battery of the connected AirPods from the running SyncPods, for status bars and scripts")
 	format := flag.String("format", "text", "with -status: text, json or waybar")
 	follow := flag.Bool("follow", false, "with -status: keep running and print a new line whenever it changes")
+	driverStep := flag.String("driver-setup", "", "internal: run a step of the driver setup (Windows, as administrator)")
+	driverLog := flag.String("driver-log", "", "internal: with -driver-setup, the log to write to")
 	flag.Parse()
+	if *driverStep != "" {
+		os.Exit(runDriverStep(*driverStep, *driverLog))
+	}
 	if *showVersion || *statusMode {
 		attachConsole()
 	}

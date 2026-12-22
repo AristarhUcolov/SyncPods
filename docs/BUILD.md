@@ -54,6 +54,11 @@ go build -trimpath -ldflags "-s -w -H windowsgui" -o SyncPods.exe ./cmd/syncpods
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o syncpods ./cmd/syncpods
 ```
 
+The Windows build carries the SyncPods driver only when
+`driver/windows/dist` has it; CI puts it there (see
+[`driver/windows/dist/README.md`](../driver/windows/dist/README.md)). Without
+it, SyncPods points to the driver of the release instead.
+
 #### Installing on Linux
 
 ```sh
@@ -131,12 +136,14 @@ VERSION=1.2.3 gradle -p android assembleRelease
 
 `.github/workflows/build.yml` checks formatting, runs `go vet` for all
 systems, the unit tests and a syntax check of the interface scripts, then
-builds the Windows executables, Linux archives (binary + installer),
-the Android APK and the Windows driver as workflow artifacts. The driver is
-not part of releases yet: see [DRIVER.md](DRIVER.md).
+builds the Windows driver, the Windows executables (they carry the driver:
+see [DRIVER.md](DRIVER.md)), Linux archives (binary + installer) and the
+Android APK as workflow artifacts. The driver also comes as a zip of its own,
+for installing by hand, and as the cabinets Microsoft needs to sign it
+(`driver-attestation`: see [DRIVER.md](DRIVER.md#a-signed-release)).
 
 Pushing a tag such as `v1.2.3` also publishes a GitHub release with all of
-them. For a signed release APK, add these repository secrets:
+them but the cabinets. For a signed release APK, add these repository secrets:
 `ANDROID_KEYSTORE_BASE64` (`base64 -w0 release.jks`),
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 Without them CI builds only the debug APK, signed with a key that each CI
@@ -169,6 +176,7 @@ interface uses must exist).
 | `--status` | print the battery from the running SyncPods and exit (see [Status bars](#status-bars)) |
 | `--format F` | with `--status`: `text` (default), `json` or `waybar` |
 | `--follow` | with `--status`: keep running and print a new line on every change |
+| `--driver-setup STEP` | used by SyncPods itself, with `--driver-log`: one step of the driver setup, run with administrator rights ([DRIVER.md](DRIVER.md)) |
 
 Settings, the battery history and the log (`syncpods.log`) live in
 `%AppData%\SyncPods` on Windows and `~/.config/syncpods` on Linux. On
@@ -235,6 +243,7 @@ internal/update/     asks GitHub for the newest release, only when the user chec
 internal/assets/     icons
 mobile/              Go core for Android (gomobile)
 android/             Android app (Kotlin, WebView)
+driver/              the drivers SyncPods carries and installs (Go package, embeds windows/)
 driver/windows/      Windows kernel driver for the AirPods control channel (KMDF, C)
 packaging/linux/     menu entry, icon, installer
 tools/genicons/      draws every icon; also writes the Windows resources
@@ -302,6 +311,11 @@ go build -trimpath -ldflags "-s -w -H windowsgui" -o SyncPods.exe ./cmd/syncpods
 # Linux
 CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o syncpods ./cmd/syncpods
 ```
+
+Сборка для Windows содержит драйвер SyncPods, только если он есть в
+`driver/windows/dist`; туда его кладёт CI (см.
+[`driver/windows/dist/README.md`](../driver/windows/dist/README.md)). Без
+него SyncPods предлагает драйвер со страницы релизов.
 
 #### Установка на Linux
 
@@ -382,11 +396,14 @@ VERSION=1.2.3 gradle -p android assembleRelease
 
 `.github/workflows/build.yml` проверяет форматирование, запускает `go vet`
 для всех систем, юнит-тесты и проверку синтаксиса скриптов интерфейса, а затем
-собирает программы для Windows, архивы для Linux (программа + установщик),
-APK для Android и драйвер для Windows как артефакты сборки. В релизы драйвер
-пока не входит: см. [DRIVER.md](DRIVER.md#русский).
+собирает драйвер для Windows, программы для Windows (они содержат драйвер: см.
+[DRIVER.md](DRIVER.md#русский)), архивы для Linux (программа + установщик) и
+APK для Android как артефакты сборки. Драйвер выходит и отдельным zip для
+установки вручную, и CAB-архивами, которые нужны Microsoft для подписи
+(`driver-attestation`: см. [DRIVER.md](DRIVER.md#подписанный-выпуск)).
 
-Тег вида `v1.2.3` вдобавок публикует релиз на GitHub со всеми этими файлами.
+Тег вида `v1.2.3` вдобавок публикует релиз на GitHub со всеми этими файлами,
+кроме CAB-архивов.
 Для подписанного APK добавьте секреты репозитория:
 `ANDROID_KEYSTORE_BASE64` (`base64 -w0 release.jks`),
 `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` и `ANDROID_KEY_PASSWORD`.
@@ -421,6 +438,7 @@ GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet ./mobile
 | `--status` | вывести заряд из запущенного SyncPods и выйти (см. [Панели состояния](#панели-состояния)) |
 | `--format F` | вместе с `--status`: `text` (по умолчанию), `json` или `waybar` |
 | `--follow` | вместе с `--status`: не выходить и печатать новую строку при каждом изменении |
+| `--driver-setup ШАГ` | использует сам SyncPods, вместе с `--driver-log`: один шаг установки драйвера, с правами администратора ([DRIVER.md](DRIVER.md#русский)) |
 
 Настройки, история заряда и журнал (`syncpods.log`) хранятся в
 `%AppData%\SyncPods` на Windows и в `~/.config/syncpods` на Linux. На Android
@@ -486,6 +504,7 @@ internal/update/     спрашивает GitHub о новой версии, т�
 internal/assets/     значки
 mobile/              ядро на Go для Android (gomobile)
 android/             приложение для Android (Kotlin, WebView)
+driver/              драйверы, которые SyncPods содержит и устанавливает (пакет Go, встраивает windows/)
 driver/windows/      драйвер ядра Windows для канала управления AirPods (KMDF, C)
 packaging/linux/     пункт меню, значок, установщик
 tools/genicons/      рисует все значки; также пишет ресурсы Windows

@@ -575,7 +575,9 @@ function aapNotice() {
     if (d && (!s.caps.aap || (d.aap === 'unavailable' && d.aapError))) {
       const note = s.caps.aapNote || s.platform;
       const actions = [btn(t('aap.learnMore'), () => go('features'), 'gray small')];
-      if (note.startsWith('windows')) actions.push(btn(t('aap.driverGuide'), () => open(driverGuideURL()), 'gray small'));
+      if (note.startsWith('windows')) {
+        actions.unshift(s.driver ? btn(t('aap.driverSetup'), () => go('driver'), 'small') : btn(t('aap.driverGuide'), () => open(driverGuideURL()), 'gray small'));
+      }
       n = notice('gray', 'info', t('aap.unsupported.t'), has('aap.unsupported.' + note) ? t('aap.unsupported.' + note) : t('aap.unsupported.generic'), actions);
     } else if (d && !d.connected) {
       n = notice('gray', 'bluetooth', t('aap.notConnected.t'), t('aap.notConnected.d'));
@@ -1702,7 +1704,7 @@ function pageFeatures(p) {
     // On Windows, what the driver adds and where to get it.
     if (counts.driver) {
       top.push(group('', [notice('blue', 'info', t('features.driver.t'), t('features.driver.d'),
-        [btn(t('aap.driverGuide'), () => open(driverGuideURL()), 'gray small')])]));
+        [s.driver ? btn(t('aap.driverSetup'), () => go('driver'), 'small') : btn(t('aap.driverGuide'), () => open(driverGuideURL()), 'gray small')])]));
     }
     list.replaceChildren(...top,
       ...GROUPS.map((g) => group(t('fg.' + g), FEATURES.filter((f) => f.group === g).map((f) =>
@@ -1710,6 +1712,191 @@ function pageFeatures(p) {
   }
   draw();
   p.append(h('p', { class: 'disclaimer', text: t('legal.trademarks') }));
+}
+
+// ---------------------------------------------------------------------------
+// The SyncPods driver (Windows): what it adds, and its setup. Until Microsoft
+// signs the driver, Windows loads it only in test mode with Secure Boot off.
+// The steps that change Windows ask for administrator rights (core/driver.go).
+
+const recoveryKeyURL = 'https://account.microsoft.com/devices/recoverykey';
+
+// driverSummary is one line about the driver, for Settings.
+function driverSummary(s) {
+  const d = s.driver;
+  if (!d) return '';
+  if (d.busy) return t('driver.state.busy');
+  if (d.restart) return t('driver.state.restart');
+  if (s.caps.aap) return d.update ? t('driver.state.update') : t('driver.state.ready');
+  return d.installed ? t('driver.state.problem') : t('driver.state.none');
+}
+
+// The steps that restart the computer or remove the driver ask first, next
+// to their button.
+const DRIVER_CONFIRM = {
+  firmware: ['driver.confirm.firmware', 'driver.saveWork', 'driver.restartNow'],
+  restart: ['driver.confirm.restart', 'driver.saveWork', 'driver.restartNow'],
+  remove: ['driver.confirm.remove', 'driver.confirm.remove.d', 'driver.remove.go'],
+};
+
+function driverAcked() {
+  try { return localStorage.getItem('driverAck') === '1'; } catch { return !!S.driverAck; }
+}
+
+// driverAckSwitch: "I understand" turns the setup steps on. The page draws
+// itself again on a change, so the switch needs no updater of its own.
+function driverAckSwitch(on) {
+  const input = h('input', { type: 'checkbox', role: 'switch' });
+  input.checked = on;
+  input.addEventListener('change', () => {
+    S.driverAck = input.checked;
+    try { localStorage.setItem('driverAck', input.checked ? '1' : '0'); } catch { /* storage off */ }
+    runUpdaters();
+  });
+  return h('label', { class: 'switch' }, input, h('span', { class: 'knob' }));
+}
+
+function driverStepBtn(step, label, cls, place, disabled) {
+  const b = btn(label, () => {
+    if (DRIVER_CONFIRM[step]) { S.driverConfirm = step + ':' + place; runUpdaters(); return; }
+    return cmd('driver', { step });
+  }, cls);
+  if (disabled || S.state.driver.busy) b.setAttribute('disabled', '');
+  return b;
+}
+
+function driverConfirm(step, place) {
+  if (S.driverConfirm !== step + ':' + place) return null;
+  const [title, desc, go] = DRIVER_CONFIRM[step];
+  const d = S.state.driver || {};
+  // Removing the driver while test mode is off already changes nothing else.
+  const text = step === 'remove' && !d.testMode && d.restart !== 'testmode-on' ? t('driver.confirm.remove.off') : t(desc);
+  const n = notice('orange', 'warning', t(title), text, [
+    btn(t(go), () => { S.driverConfirm = null; return cmd('driver', { step }); }, 'small'),
+    btn(t('common.cancel'), () => { S.driverConfirm = null; runUpdaters(); }, 'gray small'),
+  ]);
+  n.classList.add('confirm');
+  return n;
+}
+
+function driverStepRow(n, state, title, sub, action) {
+  const num = h('div', { class: 'step-num ' + state, html: state === 'done' ? art.icon('check') : null }, state === 'done' ? null : String(n));
+  return h('div', { class: 'row step ' + state }, num,
+    h('div', { class: 'main' }, h('div', { class: 'title', text: title }), sub ? h('div', { class: 'sub', text: sub }) : null),
+    action);
+}
+
+function driverContent(s) {
+  const d = s.driver;
+  const works = s.caps.aap;
+  const out = [];
+  const val = (text) => h('span', { class: 'value', text });
+  const driverText = works ? (d.update ? t('driver.state.update') : t('driver.state.ready'))
+    : d.installed ? (d.problem ? t('driver.problem', { code: d.problem }) : t('driver.state.problem')) : t('driver.state.none');
+  const sbText = { on: t('driver.on'), off: t('driver.off') }[d.secureBoot] || t('driver.none');
+  const tmText = { 'testmode-on': t('driver.afterRestart.on'), 'testmode-off': t('driver.afterRestart.off') }[d.restart] || (d.testMode ? t('driver.on') : t('driver.off'));
+  out.push(group(t('driver.status'), [
+    row({ title: t('driver.row.driver'), right: chip(works ? 'ok' : d.installed ? 'warn' : '', driverText) }),
+    row({ title: 'Secure Boot', right: val(sbText) }),
+    row({ title: t('driver.row.testMode'), right: val(tmText) }),
+  ]));
+
+  if (d.busy) {
+    out.push(group('', [d.busy === 'restart' ? notice('blue', 'info', t('driver.busy.restart'), null)
+      : notice('blue', 'info', t('driver.busy.t'), t('driver.busy.d'))]));
+  } else if (d.error) {
+    const cancelled = d.error === 'cancelled';
+    const msg = has('driver.err.' + d.error) ? t('driver.err.' + d.error) : t('driver.err.failed');
+    const detail = (d.error === 'failed' || d.error === 'bitlocker') && d.detail ? ` (${d.detail})` : '';
+    out.push(group('', [notice(cancelled ? 'gray' : 'red', cancelled ? 'info' : 'warning',
+      t(cancelled ? 'driver.err.cancelled.t' : 'driver.err.t'), msg + detail,
+      cancelled ? null : [btn(t('driver.guide'), () => open(driverGuideURL()), 'gray small')])]));
+  }
+  if (!d.bundled && !works) {
+    out.push(group('', [notice('orange', 'warning', t('driver.missing.t'), t('driver.missing.d'), [
+      btn(t('driver.releases'), () => open(S.meta.links.repo + '/releases/latest'), 'small'),
+      btn(t('driver.guide'), () => open(driverGuideURL()), 'gray small')])]));
+  }
+  if (d.other) out.push(group('', [notice('orange', 'warning', t('driver.other.t'), t('driver.other.d', { name: d.other }))]));
+  if (!d.paired && !works) out.push(group('', [notice('gray', 'bluetooth', t('driver.unpaired.t'), t('driver.unpaired.d'), [btn(t('common.openBluetooth'), () => open('settings:bluetooth'), 'gray small')])]));
+
+  if (works) {
+    const rows = [d.update
+      ? notice('blue', 'info', t('driver.update.t'), t('driver.update.d'), [driverStepBtn('install', t('driver.update'), 'small', 'update', !d.bundled)])
+      : notice('green', 'check', t('driver.ready.t'), t('driver.ready.d'))];
+    if (!d.update) rows.push(row({ title: t('driver.reinstall'), sub: t('driver.reinstall.sub'), right: driverStepBtn('install', t('driver.reinstall.go'), 'gray small', 'again', !d.bundled) }));
+    rows.push(row({ title: t('driver.remove'), sub: t('driver.remove.sub'), right: driverStepBtn('remove', t('driver.remove.go'), 'danger small', 'working') }), driverConfirm('remove', 'working'));
+    out.push(group(t('driver.installed'), rows));
+    return out;
+  }
+
+  if (d.restart === 'testmode-off') {
+    out.push(group(t('driver.finish'), [
+      notice('blue', 'info', t('driver.finish.t'), t('driver.finish.d'), [
+        driverStepBtn('firmware', t('driver.step1.go'), 'small', 'finish'),
+        driverStepBtn('restart', t('driver.restartNow'), 'gray small', 'finish')]),
+      driverConfirm('firmware', 'finish'), driverConfirm('restart', 'finish')]));
+    return out;
+  }
+
+  // Setup: Secure Boot off, test mode on, then the driver.
+  const sbDone = d.secureBoot !== 'on';
+  const tmSet = d.restart === 'testmode-on';
+  const acked = driverAcked();
+  if (!d.testMode) {
+    const items = [1, 2, 3, 4, 5, 6].map((i) => h('li', { text: t('driver.warn.' + i) }));
+    out.push(group(t('driver.warn.title'), [
+      h('ul', { class: 'warn-list' }, ...items),
+      row({ title: t('driver.recoveryKey'), sub: t('driver.recoveryKey.sub'), right: btn(t('driver.recoveryKey.open'), () => open(recoveryKeyURL), 'gray small') }),
+      row({ title: t('driver.ack'), sub: t('driver.ack.sub'), right: driverAckSwitch(acked) }),
+    ]));
+  }
+  const step1 = driverStepRow(1, sbDone ? 'done' : 'now', t('driver.step1.t'),
+    sbDone ? t(d.secureBoot === 'none' ? 'driver.step1.none' : 'driver.step1.done') : t('driver.step1.d'),
+    sbDone ? null : driverStepBtn('firmware', t('driver.step1.go'), 'small', 'step', !acked));
+  const step2 = driverStepRow(2, d.testMode ? 'done' : sbDone ? 'now' : 'later', t('driver.step2.t'),
+    d.testMode ? t('driver.step2.done') : tmSet ? t('driver.step2.restart.d') : t('driver.step2.d'),
+    d.testMode || !sbDone ? null : tmSet ? driverStepBtn('restart', t('driver.restartNow'), 'small', 'step')
+      : driverStepBtn('testmode', t('driver.step2.go'), 'small', 'step', !acked));
+  const step3 = driverStepRow(3, d.testMode ? 'now' : 'later', t('driver.step3.t'),
+    d.testMode && d.installed && d.problem ? t('driver.problem.d', { code: d.problem }) : t('driver.step3.d'),
+    d.testMode ? driverStepBtn('install', t(d.installed ? 'driver.reinstall.go' : 'driver.step3.go'), 'small', 'step', !d.bundled) : null);
+  out.push(group(t('driver.steps'), [step1, driverConfirm('firmware', 'step'), step2, driverConfirm('restart', 'step'), step3]));
+
+  // The way back, before the driver works.
+  const undo = [];
+  if (d.testMode || tmSet) {
+    undo.push(row({ title: t('driver.leave.testMode'), sub: t('driver.leave.testMode.sub'), right: driverStepBtn('remove', t('driver.leave.go'), 'gray small', 'undo') }), driverConfirm('remove', 'undo'));
+  } else {
+    if (d.installed) undo.push(row({ title: t('driver.remove'), sub: t('driver.leave.driver.sub'), right: driverStepBtn('remove', t('driver.remove.go'), 'gray small', 'undo') }), driverConfirm('remove', 'undo'));
+    if (d.secureBoot === 'off') undo.push(row({ title: t('driver.leave.secureBoot'), sub: t('driver.leave.secureBoot.sub'), right: driverStepBtn('firmware', t('driver.step1.go'), 'gray small', 'undo') }), driverConfirm('firmware', 'undo'));
+  }
+  if (undo.length) out.push(group(t('driver.leave'), undo));
+  return out;
+}
+
+function pageDriver(p) {
+  const s = S.state;
+  p.append(h('p', { class: 'page-sub', text: t('driver.sub') }));
+  if (!s.driver) {
+    p.append(group('', [notice('gray', 'info', t('driver.unavailable.t'), t('driver.unavailable.d'), [btn(t('driver.guide'), () => open(driverGuideURL()), 'gray small')])]));
+    return;
+  }
+  cmd('driverStatus', {}, { silent: true });
+  const holder = h('div');
+  p.append(holder);
+  bind((s) => {
+    if (!s.driver) return;
+    const key = JSON.stringify([s.driver, s.caps.aap, S.driverConfirm || '', driverAcked(), S.lang]);
+    if (holder.dataset.key === key) return;
+    holder.dataset.key = key;
+    holder.replaceChildren(...driverContent(s).filter(Boolean));
+  });
+  p.append(group(t('driver.sign.t'), [notice('blue', 'heart', t('driver.sign.h'), t('driver.sign.d'), [btn(t('driver.sign.support'), () => go('support'), 'small')])]));
+  p.append(group(t('driver.more'), [
+    row({ icon: 'info', iconColor: '#007aff', title: t('driver.guide'), sub: t('driver.guide.sub'), chevron: 'external', onClick: () => open(driverGuideURL()) }),
+    row({ icon: 'globe', iconColor: '#1d1d1f', title: t('driver.source'), sub: 'SyncPods/driver/windows', chevron: 'external', onClick: () => open(S.meta.links.repo + '/tree/main/driver/windows') }),
+  ], t('driver.foot')));
 }
 
 function pageSettings(p) {
@@ -1730,6 +1917,11 @@ function pageSettings(p) {
     startup.push(settingToggle('startMinimized', t('settings.minimized'), t('settings.minimized.sub')));
   }
   if (startup.length) p.append(group(t('settings.startup'), startup));
+
+  if (s.driver) {
+    p.append(group(t('settings.driver'), [row({ icon: 'chip', iconColor: '#5856d6', title: t('nav.driver'),
+      sub: boundText(driverSummary), chevron: true, onClick: () => go('driver') })], t('settings.driver.foot')));
+  }
 
   p.append(group(t('settings.notifications'), [
     settingToggle('connectNotify', t('settings.connectNotify'), t('settings.connectNotify.sub')),
@@ -1870,6 +2062,7 @@ const PAGES = {
   about: { icon: 'info', c: ['#a1a1a6', '#6e6e73'], render: pageAbout },
   features: { icon: 'checklist', c: ['#7d7aff', '#5856d6'], render: pageFeatures },
   settings: { icon: 'gear', c: ['#a1a1a6', '#636366'], render: pageSettings },
+  driver: { icon: 'chip', c: ['#7d7aff', '#5856d6'], render: pageDriver }, // from Settings
   support: { icon: 'heart', c: ['#ff7a95', '#ff2d55'], render: pageSupport },
 };
 const NAV = ['overview', 'noise', 'controls', 'audio', 'battery', 'devices', 'about', '-', 'features', 'settings', 'support'];
@@ -1884,7 +2077,8 @@ function renderNav() {
   nav.replaceChildren(...NAV.map((id) => {
     if (id === '-') return h('div', { class: 'nav-sep' });
     const pg = PAGES[id];
-    const b = h('button', { class: 'nav-item' + (S.page === id ? ' active' : ''), type: 'button' },
+    const here = S.page === id || (S.page === 'driver' && id === 'settings');
+    const b = h('button', { class: 'nav-item' + (here ? ' active' : ''), type: 'button' },
       h('span', { class: 'nav-ico', style: `background:linear-gradient(180deg,${pg.c[0]},${pg.c[1]})`, html: art.icon(pg.icon) }),
       h('span', { class: 'nav-label', text: t('nav.' + id) }),
       h('span', { class: 'nav-chev', html: art.icon('chevron') }));
@@ -1914,7 +2108,7 @@ const REPORTED = ['eq', 'hangUpOnce', 'sleepDetection', 'chargeLimit', 'hearingA
 
 function structureSig(s) {
   const d = s.device;
-  return JSON.stringify([s.language, s.platform, s.caps, s.popupSupported, s.settings.experimental, !!s.audio,
+  return JSON.stringify([s.language, s.platform, s.caps, s.popupSupported, s.settings.experimental, !!s.audio, !!s.driver,
     s.adapter.present, s.adapter.powered, s.adapter.known, !!s.settings.lastDevice, !!s.keyCode,
     d && [d.address, d.model.productId, d.model.image, d.connected, d.aap === 'connected', d.headTracking, d.nearby,
       REPORTED.map((k) => d.controls?.[k] != null), !!d.transparency, !!d.hearingAidSettings, d.loudSoundReduction != null]]);

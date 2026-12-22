@@ -32,6 +32,9 @@ type State struct {
 	KeyCode string `json:"keyCode,omitempty"`
 	// Scan is set on platforms that report their BLE scan (Android).
 	Scan *ScanState `json:"scan,omitempty"`
+	// Driver is set on platforms where SyncPods installs a driver for the
+	// control channel (Windows).
+	Driver *DriverState `json:"driver,omitempty"`
 }
 
 // ScanState describes the BLE scan (see platform.Scan).

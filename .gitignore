@@ -6,6 +6,8 @@
 
 # Windows driver (Visual Studio / WDK)
 /driver/windows/build/
+/driver/windows/dist/*
+!/driver/windows/dist/README.md
 /driver/windows/.vs/
 *.vcxproj.user
 

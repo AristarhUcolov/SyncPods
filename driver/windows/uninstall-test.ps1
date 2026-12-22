@@ -16,6 +16,8 @@ Part of SyncPods, https://github.com/AristarhUcolov/SyncPods (GNU GPL v3.0).
 param()
 
 $ErrorActionPreference = 'Stop'
+# A failure prints one line, which SyncPods shows in its driver setup.
+trap { Write-Host "error: $($_.Exception.Message)"; exit 1 }
 $subject = 'CN=SyncPods Test Driver'
 
 $packages = Get-WindowsDriver -Online | Where-Object { $_.OriginalFileName -like '*\syncpodsaap.inf' }

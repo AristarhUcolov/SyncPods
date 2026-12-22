@@ -41,7 +41,8 @@ jobs:
 
   windows:
     name: Windows
-    needs: test
+    # SyncPods carries the driver, to install it itself (driver/windows/dist).
+    needs: [test, driver]
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -50,11 +51,27 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
+      - uses: actions/download-artifact@v8
+        with:
+          name: windows-driver
+          path: ${{ runner.temp }}/windows-driver
+      - name: Driver for the build
+        shell: pwsh
+        run: |
+          foreach ($arch in 'x64', 'arm64') {
+            Copy-Item -Recurse (Join-Path $env:RUNNER_TEMP "windows-driver\$arch") driver\windows\dist\
+          }
+          Get-ChildItem -Recurse driver\windows\dist | ForEach-Object FullName
       - name: Build
         shell: bash
         run: |
           v=$(git describe --tags --always); export VERSION=${v#v}
           sh build.sh windows
+          for exe in dist/*.exe; do
+            for arch in x64 arm64; do
+              grep -q "windows/dist/$arch/SyncPodsAAP.sys" "$exe" || { echo "$exe does not carry the $arch driver"; exit 1; }
+            done
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: windows
@@ -66,6 +83,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Build (x64, ARM64)
         shell: pwsh
         run: |
@@ -88,12 +107,49 @@ jobs:
             }
           }
           Copy-Item driver\windows\install-test.ps1, driver\windows\uninstall-test.ps1, docs\DRIVER.md, LICENSE $out
-      # Test builds only: releases ship the driver once Microsoft signs it.
+          $v = (git describe --tags --always) -replace '^v', ''
+          Compress-Archive -Path "$out\*" -DestinationPath "dist\SyncPods-$v-windows-driver.zip"
+      # For Microsoft's attestation signing: one cabinet per architecture,
+      # each with the driver package and its symbols in a folder. Unsigned:
+      # docs/DRIVER.md says how they get signed and submitted.
+      - name: Cabinets for Microsoft's signature
+        shell: pwsh
+        run: |
+          $cabs = (New-Item -ItemType Directory -Force dist\attestation).FullName
+          foreach ($platform in 'x64', 'ARM64') {
+            $build = (Resolve-Path "driver\windows\build\$platform\Release").Path
+            $files = @("$build\SyncPodsAAP\SyncPodsAAP.inf", "$build\SyncPodsAAP\SyncPodsAAP.sys",
+              "$build\SyncPodsAAP\SyncPodsAAP.cat", "$build\SyncPodsAAP.pdb")
+            foreach ($f in $files) { if (-not (Test-Path $f)) { throw "Not found: $f" } }
+            $ddf = @(
+              '.OPTION EXPLICIT', '.Set CabinetFileCountThreshold=0', '.Set FolderFileCountThreshold=0',
+              '.Set FolderSizeThreshold=0', '.Set MaxCabinetSize=0', '.Set MaxDiskFileCount=0', '.Set MaxDiskSize=0',
+              '.Set CompressionType=MSZIP', '.Set Cabinet=on', '.Set Compress=on',
+              ".Set DiskDirectoryTemplate=$cabs", ".Set CabinetNameTemplate=SyncPodsAAP-$($platform.ToLower()).cab",
+              '.Set DestinationDir=SyncPodsAAP'
+            ) + ($files | ForEach-Object { '"' + $_ + '"' })
+            $tmp = New-Item -ItemType Directory -Force (Join-Path $env:RUNNER_TEMP "cab-$platform")
+            Set-Content -Encoding ascii (Join-Path $tmp 'driver.ddf') $ddf
+            Push-Location $tmp
+            makecab /F driver.ddf
+            $code = $LASTEXITCODE
+            Pop-Location
+            if ($code) { exit $code }
+          }
+          Get-ChildItem $cabs | Format-Table Name, Length
+      # The driver for testers and for the Windows build, which carries it.
       - uses: actions/upload-artifact@v7
-        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
         with:
           name: windows-driver
           path: dist/windows-driver
+      - uses: actions/upload-artifact@v7
+        with:
+          name: driver-release
+          path: dist/*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: driver-attestation
+          path: dist/attestation
 
   linux:
     name: Linux
@@ -183,15 +239,27 @@ jobs:
   release:
     name: Release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [windows, linux, android]
+    needs: [windows, linux, android, driver]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
         with:
+          name: windows
           path: dist
-          merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          name: linux
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: android
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: driver-release
+          path: dist
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

@@ -15,6 +15,10 @@ import (
 // ErrNotSupported is returned for features the platform cannot provide.
 var ErrNotSupported = errors.New("not supported on this platform")
 
+// ErrCancelled is returned when the user declined, for example when Windows
+// asked for administrator rights.
+var ErrCancelled = errors.New("cancelled")
+
 // Event is sent by a backend to the engine.
 type Event interface{ platformEvent() }
 
@@ -265,6 +269,81 @@ type ATTOpener interface {
 // DemoController is implemented by the demo backend to simulate events.
 type DemoController interface {
 	DemoAction(action string) error
+}
+
+// DriverSetup is implemented by backends whose control channel needs a
+// driver that SyncPods installs itself (Windows: docs/DRIVER.md).
+type DriverSetup interface {
+	// DriverStatus tells where the system stands. It is quick and changes
+	// nothing.
+	DriverStatus() DriverStatus
+	// DriverAction runs one step of the setup (DriverFirmware, ...). Steps
+	// that need administrator rights ask for them: ErrCancelled when the
+	// user says no, a *DriverError when the step failed.
+	DriverAction(ctx context.Context, action string) error
+}
+
+// Driver setup steps.
+const (
+	// DriverFirmware restarts into the UEFI settings, where the user turns
+	// Secure Boot off (or back on).
+	DriverFirmware = "firmware"
+	// DriverTestMode turns test mode on, from the next restart.
+	DriverTestMode = "testmode"
+	// DriverInstall installs the driver, or installs it again.
+	DriverInstall = "install"
+	// DriverRemove removes the driver and turns test mode off.
+	DriverRemove = "remove"
+	// DriverRestart restarts the computer.
+	DriverRestart = "restart"
+)
+
+// DriverStatus is where the system stands with the driver.
+type DriverStatus struct {
+	// Bundled: this build of SyncPods carries the driver for this computer.
+	Bundled bool `json:"bundled"`
+	// SecureBoot is "on", "off" or "none" (the computer has no Secure Boot).
+	SecureBoot string `json:"secureBoot"`
+	// TestMode: Windows started in test mode, so it loads test-signed
+	// drivers.
+	TestMode bool `json:"testMode"`
+	// Restart is what the next restart changes: "testmode-on",
+	// "testmode-off", or "" when nothing waits for one.
+	Restart string `json:"restart,omitempty"`
+	// Installed: the driver is installed. Problem is its Device Manager
+	// problem code when Windows doesn't start it (52: the signature was
+	// refused).
+	Installed bool `json:"installed"`
+	Problem   int  `json:"problem,omitempty"`
+	// Update: this build of SyncPods carries a newer driver than the one
+	// installed.
+	Update bool `json:"update,omitempty"`
+	// Paired: paired headphones offer the AirPods control service, which
+	// the driver serves.
+	Paired bool `json:"paired"`
+	// Other names another driver serving that service (another app's): only
+	// one can.
+	Other string `json:"other,omitempty"`
+}
+
+// DriverError tells why a setup step failed. Code is one of
+//
+//	secure-boot  Secure Boot is on, so test mode can't be turned on
+//	test-mode    Windows didn't start in test mode
+//	missing      this build of SyncPods doesn't carry the driver
+//	firmware     the computer can't restart into its UEFI settings by itself
+//	bitlocker    BitLocker could not be paused
+//	failed       anything else; Detail says what
+type DriverError struct {
+	Code   string
+	Detail string
+}
+
+func (e *DriverError) Error() string {
+	if e.Detail == "" {
+		return "driver setup: " + e.Code
+	}
+	return "driver setup: " + e.Code + ": " + e.Detail
 }
 
 // NormalizeAddress returns an upper-case, colon separated address.

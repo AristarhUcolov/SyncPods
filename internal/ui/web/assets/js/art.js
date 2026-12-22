@@ -181,6 +181,7 @@ const GLYPHS = {
   gear: '<path d="M12 8.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4Z" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.8v2.4M12 18.8v2.4M21.2 12h-2.4M5.2 12H2.8M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7M18.5 18.5l-1.7-1.7M7.2 7.2 5.5 5.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>',
   heart: '<path d="M12 20.3s-7.6-4.6-7.6-10.2A4.3 4.3 0 0 1 12 7.5a4.3 4.3 0 0 1 7.6 2.6c0 5.6-7.6 10.2-7.6 10.2Z" fill="currentColor"/>',
   bolt: '<path d="M13.2 2.5 5.5 13.2h5.6l-1.3 8.3 7.7-10.7h-5.6z" fill="currentColor"/>',
+  chip: '<rect x="6.5" y="6.5" width="11" height="11" rx="2.2" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="9.7" y="9.7" width="4.6" height="4.6" rx="0.9" fill="currentColor"/><path d="M9.6 3.4v2.3M14.4 3.4v2.3M9.6 18.3v2.3M14.4 18.3v2.3M3.4 9.6h2.3M3.4 14.4h2.3M18.3 9.6h2.3M18.3 14.4h2.3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>',
   pause: '<rect x="6.5" y="5.5" width="4" height="13" rx="1.2" fill="currentColor"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.2" fill="currentColor"/>',
   next: '<path d="M5 6v12l8.5-6zM13.5 6v12L22 12z" fill="currentColor"/>',

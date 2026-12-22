@@ -101,7 +101,7 @@ func TestUIKeysExist(t *testing.T) {
 	}
 	lists := map[string][]string{
 		"st.":              {"yes", "exp", "driver", "native", "planned", "na", "no"},
-		"nav.":             {"overview", "noise", "controls", "audio", "battery", "devices", "about", "features", "settings", "support"},
+		"nav.":             {"overview", "noise", "controls", "audio", "battery", "devices", "about", "features", "settings", "support", "driver"},
 		"mode.":            {"off", "transparency", "adaptive", "anc", "off.d", "transparency.d", "adaptive.d", "anc.d"},
 		"part.":            {"left", "right", "case", "single"},
 		"short.":           {"left", "right", "case", "single"},
@@ -123,6 +123,8 @@ func TestUIKeysExist(t *testing.T) {
 		"aap.unsupported.": {"windows", "android", "generic"},
 		"color.":           {"white", "black", "red", "blue", "pink", "gray", "silver", "gold", "rose-gold", "space-gray", "dark-blue", "light-blue", "yellow"},
 		"settings.tip.":    {"windows.t", "windows.d", "linux.t", "linux.d", "android.t", "android.d", "demo.t", "demo.d"},
+		"driver.err.":      {"cancelled", "secure-boot", "test-mode", "missing", "firmware", "bitlocker", "failed"},
+		"driver.warn.":     {"1", "2", "3", "4", "5", "6"},
 	}
 	for prefix, keys := range lists {
 		for _, k := range keys {
